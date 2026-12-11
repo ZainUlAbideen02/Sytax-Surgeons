@@ -23,7 +23,7 @@ Information may be incomplete or out of date. Dastak must identify unknowns and 
 
 ## Requirements
 
-- Node.js 20 or newer.
+- Node.js 22 or newer (the current Supabase JavaScript client packages require Node 22).
 - Python 3.11 or 3.12.
 - Tesseract installed locally for OCR fallback (the backend container includes English, Urdu, and Pashto language packs).
 - A Supabase project and credentials for the services you intend to exercise.
@@ -40,8 +40,9 @@ Keep backend secrets out of frontend/.env.local.
 2. Create frontend/.env.local with only:
    - NEXT_PUBLIC_SUPABASE_URL
    - NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+   - NEXT_PUBLIC_SUPABASE_GOOGLE_ENABLED (set to `true` after enabling Google in Supabase Auth)
    - NEXT_PUBLIC_API_URL
-3. Put backend-only settings in backend/.env or export them in the backend shell. In particular, never put SUPABASE_SECRET_KEY, OPENROUTER_API_KEY, or TAVILY_API_KEY in a NEXT_PUBLIC_ variable or the frontend env file.
+3. For Compose, copy backend/.env.example to backend/.env and fill in backend-only credentials. Compose loads this file into the API, Celery worker, and Celery Beat containers. When running FastAPI directly, use backend/.env or export settings in that shell. Never put SUPABASE_SECRET_KEY, OPENROUTER_API_KEY, or TAVILY_API_KEY in a NEXT_PUBLIC_ variable or the frontend env file.
 4. Configure the private citizen-documents Storage bucket and the database as described in the [deployment guide](docs/DEPLOYMENT.md).
 
 The .env.example values for API keys and DATABASE_URL are blank because they must come from your own dashboards. Do not invent or commit them.
@@ -69,7 +70,7 @@ Open http://localhost:3000 for the web app and http://localhost:8000/docs for Fa
 
 ### Docker Compose
 
-Compose includes a local PostgreSQL database and Redis for development. Its default database URL uses that local PostgreSQL container. Set DATABASE_URL in the root .env to use the configured Supabase database instead. The application still needs valid Supabase Auth and Storage configuration for those features; local Postgres does not replace Supabase Auth or Storage.
+Compose includes local PostgreSQL and Redis services, plus a Celery worker and Beat scheduler for controlled research ingestion and account-deletion outbox work. The API, worker, and Beat read `DATABASE_URL`, Supabase, OpenRouter, and Tavily settings from `backend/.env`; the configured runtime file supplies the Supabase database URL, but no live connection is implied. `REDIS_URL` comes from the root `.env` override or defaults to the Compose Redis service. Local Postgres remains an optional fallback if you set `DATABASE_URL` to that container deliberately. The root `.env` is also used for public frontend build values and other non-secret Compose overrides. Local Postgres does not replace Supabase Auth or Storage.
 
 ~~~powershell
 docker compose up --build
@@ -118,4 +119,4 @@ These commands check the local code and build. They do not confirm that Supabase
 
 ## Configuration and deployment
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for Supabase Auth redirects, database/storage setup, server-only secrets, and deployment checks. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for system boundaries and trust rules.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for Supabase Auth redirects, database/storage setup, server-only secrets, and deployment checks. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for system boundaries and trust rules, and [docs/LOCATION_DATA.md](docs/LOCATION_DATA.md) for the dated district and tehsil coverage.

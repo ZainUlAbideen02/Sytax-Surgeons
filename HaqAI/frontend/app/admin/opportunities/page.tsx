@@ -40,11 +40,15 @@ interface SourceDraft {
 interface OpportunityDraft {
   category_id: string;
   title: string;
+  organization: string;
   description: string;
   benefits: string;
   eligibility: string;
   required_documents: string;
   application_procedure: string;
+  application_url: string;
+  publication_date: string;
+  opening_date: string;
   deadline: string;
   status: OpportunityStatus;
   location_ids: string[];
@@ -54,11 +58,15 @@ interface OpportunityDraft {
 const blankDraft = (): OpportunityDraft => ({
   category_id: "",
   title: "",
+  organization: "",
   description: "",
   benefits: "",
   eligibility: "",
   required_documents: "",
   application_procedure: "",
+  application_url: "",
+  publication_date: "",
+  opening_date: "",
   deadline: "",
   status: "unknown",
   location_ids: [],
@@ -69,11 +77,15 @@ function toDraft(item: Opportunity): OpportunityDraft {
   return {
     category_id: item.category.id,
     title: item.title,
+    organization: item.organization ?? "",
     description: item.description,
     benefits: item.benefits.join("\n"),
     eligibility: item.eligibility.join("\n"),
     required_documents: item.required_documents.join("\n"),
     application_procedure: item.application_procedure ?? "",
+    application_url: item.application_url ?? "",
+    publication_date: item.publication_date ?? "",
+    opening_date: item.opening_date ?? "",
     deadline: item.deadline ?? "",
     status: item.status,
     location_ids: item.location_ids,
@@ -93,11 +105,15 @@ function toPayload(draft: OpportunityDraft): OpportunityInput {
   return {
     category_id: draft.category_id,
     title: draft.title.trim(),
+    organization: draft.organization.trim() || null,
     description: draft.description.trim(),
     benefits: lines(draft.benefits),
     eligibility: lines(draft.eligibility),
     required_documents: lines(draft.required_documents),
     application_procedure: draft.application_procedure.trim() || null,
+    application_url: draft.application_url.trim() || null,
+    publication_date: draft.publication_date || null,
+    opening_date: draft.opening_date || null,
     deadline: draft.deadline || null,
     status: draft.status,
     location_ids: draft.location_ids,
@@ -345,7 +361,7 @@ export default function AdminOpportunitiesPage() {
     <main className="container space-y-7 py-9 md:py-12">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div><div className="eyebrow">Administration · Opportunity verification</div><h1 className="mb-0 mt-2 text-3xl font-bold text-[#102a43] md:text-4xl">Review public opportunities</h1><p className="mb-0 mt-2 max-w-3xl text-sm leading-relaxed text-[#52606d]">Create and maintain listings with source records. New or edited listings stay unverified until an administrator records a review decision.</p></div>
-        <Button type="button" onClick={startNew}><Plus className="h-4 w-4" />New opportunity</Button>
+        <div className="flex flex-wrap gap-2"><Button asChild type="button" variant="secondary"><Link href="/admin/research-sources">Research sources</Link></Button><Button type="button" onClick={startNew}><Plus className="h-4 w-4" />New opportunity</Button></div>
       </header>
 
       <section className="grid gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
@@ -424,7 +440,10 @@ export default function AdminOpportunitiesPage() {
                     <div className="space-y-1.5"><label htmlFor="op-category" className="text-sm font-semibold">Category</label><select id="op-category" required className="h-10 w-full rounded-xl border border-[#b9d6d1] bg-white px-3 text-sm" value={draft.category_id} onChange={(event) => updateDraft("category_id", event.target.value)}><option value="">Choose category</option>{activeCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>{categoriesQuery.isError && <p role="alert" className="text-xs text-red-700">{(categoriesQuery.error as Error).message}</p>}</div>
                     <div className="space-y-1.5"><label htmlFor="op-status" className="text-sm font-semibold">Application status</label><select id="op-status" className="h-10 w-full rounded-xl border border-[#b9d6d1] bg-white px-3 text-sm" value={draft.status} onChange={(event) => updateDraft("status", event.target.value as OpportunityStatus)}><option value="unknown">Unknown / not confirmed</option><option value="active">Active (source confirmed)</option><option value="closed">Closed</option><option value="expired">Expired</option></select></div>
                   </div>
-                  <div className="space-y-1.5"><label htmlFor="op-title" className="text-sm font-semibold">Title</label><Input id="op-title" required minLength={2} maxLength={250} value={draft.title} onChange={(event) => updateDraft("title", event.target.value)} /></div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-1.5"><label htmlFor="op-title" className="text-sm font-semibold">Title</label><Input id="op-title" required minLength={2} maxLength={250} value={draft.title} onChange={(event) => updateDraft("title", event.target.value)} /></div>
+                    <div className="space-y-1.5"><label htmlFor="op-organization" className="text-sm font-semibold">Organization / provider</label><Input id="op-organization" maxLength={250} value={draft.organization} onChange={(event) => updateDraft("organization", event.target.value)} placeholder="Department or organization, if confirmed" /></div>
+                  </div>
                   <div className="space-y-1.5"><label htmlFor="op-description" className="text-sm font-semibold">Description</label><Textarea id="op-description" required maxLength={20000} value={draft.description} onChange={(event) => updateDraft("description", event.target.value)} className="min-h-28" /></div>
                   <div className="grid gap-4 md:grid-cols-3">
                     <div className="space-y-1.5"><label htmlFor="op-benefits" className="text-sm font-semibold">Benefits <span className="font-normal text-[#7b8794]">(one per line)</span></label><Textarea id="op-benefits" value={draft.benefits} onChange={(event) => updateDraft("benefits", event.target.value)} /></div>
@@ -432,8 +451,16 @@ export default function AdminOpportunitiesPage() {
                     <div className="space-y-1.5"><label htmlFor="op-documents" className="text-sm font-semibold">Required documents <span className="font-normal text-[#7b8794]">(one per line)</span></label><Textarea id="op-documents" value={draft.required_documents} onChange={(event) => updateDraft("required_documents", event.target.value)} /></div>
                   </div>
                   <div className="grid gap-4 md:grid-cols-2">
-                    <div className="space-y-1.5"><label htmlFor="op-procedure" className="text-sm font-semibold">Application procedure</label><Textarea id="op-procedure" value={draft.application_procedure} onChange={(event) => updateDraft("application_procedure", event.target.value)} /></div>
-                    <div className="space-y-4"><div className="space-y-1.5"><label htmlFor="op-deadline" className="text-sm font-semibold">Deadline <span className="font-normal text-[#7b8794]">(only when verified)</span></label><Input id="op-deadline" type="date" value={draft.deadline} onChange={(event) => updateDraft("deadline", event.target.value)} /></div>
+                    <div className="space-y-4">
+                      <div className="space-y-1.5"><label htmlFor="op-procedure" className="text-sm font-semibold">Application procedure</label><Textarea id="op-procedure" value={draft.application_procedure} onChange={(event) => updateDraft("application_procedure", event.target.value)} /></div>
+                      <div className="space-y-1.5"><label htmlFor="op-application-url" className="text-sm font-semibold">Application URL <span className="font-normal text-[#7b8794]">(HTTPS only)</span></label><Input id="op-application-url" type="url" pattern="https://.*" title="Use an HTTPS application URL." value={draft.application_url} onChange={(event) => updateDraft("application_url", event.target.value)} placeholder="https://department.gov.pk/apply" /></div>
+                    </div>
+                    <div className="space-y-4">
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-1.5"><label htmlFor="op-publication-date" className="text-sm font-semibold">Publication date</label><Input id="op-publication-date" type="date" value={draft.publication_date} onChange={(event) => updateDraft("publication_date", event.target.value)} /></div>
+                        <div className="space-y-1.5"><label htmlFor="op-opening-date" className="text-sm font-semibold">Opening date</label><Input id="op-opening-date" type="date" value={draft.opening_date} onChange={(event) => updateDraft("opening_date", event.target.value)} /></div>
+                        <div className="space-y-1.5 sm:col-span-2"><label htmlFor="op-deadline" className="text-sm font-semibold">Closing date / deadline</label><Input id="op-deadline" type="date" value={draft.deadline} onChange={(event) => updateDraft("deadline", event.target.value)} /></div>
+                      </div>
                       <fieldset className="space-y-2"><legend className="text-sm font-semibold">Coverage regions</legend><p className="m-0 text-xs text-[#7b8794]">Select the coverage area(s), including federal if applicable. Unselected opportunities won’t match a regional browse filter.</p><div className="max-h-36 space-y-1 overflow-y-auto rounded-xl border border-[#d9e8e5] p-2">{locations.map((location) => <label key={location.id} className="flex items-start gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-[#f8f6f1]"><input type="checkbox" checked={draft.location_ids.includes(location.id)} onChange={(event) => updateDraft("location_ids", event.target.checked ? [...draft.location_ids, location.id] : draft.location_ids.filter((id) => id !== location.id))} /><span>{locationLabel(location, locations)}</span></label>)}</div></fieldset>
                     </div>
                   </div>

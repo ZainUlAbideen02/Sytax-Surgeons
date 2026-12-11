@@ -79,6 +79,7 @@ export default function OpportunityDetailPage() {
           <div className="flex flex-wrap items-start justify-between gap-5">
             <div className="max-w-3xl">
               <h1 className="m-0 text-3xl font-bold leading-tight tracking-tight md:text-4xl">{opportunity.title}</h1>
+              {opportunity.organization && <p className="mb-0 mt-2 text-sm font-semibold text-[#8ce2d7]">Provided by {opportunity.organization}</p>}
               <p className="mb-0 mt-4 whitespace-pre-wrap text-base leading-relaxed text-[#d9e8e5]">{opportunity.description}</p>
             </div>
             <Button type="button" variant="secondary" disabled={saveMutation.isPending || !isLoaded} onClick={() => {
@@ -94,7 +95,9 @@ export default function OpportunityDetailPage() {
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-[#d9e8e5]">
             <span className="flex items-center gap-1.5"><MapPin className="h-4 w-4 text-[#8ce2d7]" />{opportunity.region_names.length ? opportunity.region_names.join(", ") : "Coverage not listed"}</span>
-            <span className="flex items-center gap-1.5"><CalendarDays className="h-4 w-4 text-[#8ce2d7]" />{deadline ? `Deadline: ${deadline}` : "No verified deadline recorded"}</span>
+            {formatDate(opportunity.publication_date) && <span className="flex items-center gap-1.5"><CalendarDays className="h-4 w-4 text-[#8ce2d7]" />Published: {formatDate(opportunity.publication_date)}</span>}
+            {formatDate(opportunity.opening_date) && <span className="flex items-center gap-1.5"><CalendarDays className="h-4 w-4 text-[#8ce2d7]" />Opens: {formatDate(opportunity.opening_date)}</span>}
+            <span className="flex items-center gap-1.5"><CalendarDays className="h-4 w-4 text-[#8ce2d7]" />{deadline ? `Closes: ${deadline}` : "No verified closing date recorded"}</span>
             <span>{statusLabel}</span>
           </div>
         </div>
@@ -118,6 +121,7 @@ export default function OpportunityDetailPage() {
             <CardContent className="space-y-5">
               {opportunity.required_documents.length ? <div><h3 className="mb-2 mt-0 text-sm font-semibold text-[#102a43]">Documents to prepare</h3><ul className="m-0 space-y-2 pl-5 text-sm text-[#334e68]">{opportunity.required_documents.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></div> : <p className="m-0 text-sm text-[#52606d]">Required documents have not been recorded.</p>}
               <div><h3 className="mb-2 mt-0 text-sm font-semibold text-[#102a43]">How to apply</h3><p className="m-0 whitespace-pre-wrap text-sm leading-relaxed text-[#334e68]">{opportunity.application_procedure || "Application steps have not been confirmed. Use the official source below for current instructions."}</p></div>
+              {opportunity.application_url && <Button asChild variant="secondary"><a href={opportunity.application_url} target="_blank" rel="noreferrer">Open application page<ExternalLink className="h-4 w-4" /></a></Button>}
             </CardContent>
           </Card>
         </div>

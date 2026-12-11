@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bookmark, CalendarDays, MapPin } from "lucide-react";
+import { Bookmark, CalendarDays, ExternalLink, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,6 +26,8 @@ export function OpportunityCard({
   showSave?: boolean;
 }) {
   const deadline = formatDate(opportunity.deadline);
+  const openingDate = formatDate(opportunity.opening_date);
+  const publicationDate = formatDate(opportunity.publication_date);
   const statusLabel = {
     active: "Active",
     closed: "Closed",
@@ -62,14 +64,15 @@ export function OpportunityCard({
         </div>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-4 pt-0">
+        {opportunity.organization && <p className="m-0 text-xs font-semibold text-[#52606d]">Provided by {opportunity.organization}</p>}
         <p className="line-clamp-3 text-sm leading-relaxed text-[#52606d]">{opportunity.description}</p>
         <div className="flex flex-wrap gap-3 text-xs text-[#52606d]">
           {opportunity.region_names.length > 0 && (
             <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5 text-[#0f766e]" />{opportunity.region_names.join(", ")}</span>
           )}
-          {deadline && (
-            <span className="flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5 text-[#0f766e]" />Deadline {deadline}</span>
-          )}
+          {publicationDate && <span className="flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5 text-[#0f766e]" />Published {publicationDate}</span>}
+          {openingDate && <span className="flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5 text-[#0f766e]" />Opens {openingDate}</span>}
+          {deadline && <span className="flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5 text-[#0f766e]" />Closes {deadline}</span>}
           {!deadline && opportunity.status === "unknown" && <span>Application status not confirmed</span>}
         </div>
         <div className="mt-auto flex items-center justify-between gap-3 border-t border-[#e7efed] pt-3">
@@ -78,9 +81,12 @@ export function OpportunityCard({
               ? `Last checked ${new Intl.DateTimeFormat("en-PK", { dateStyle: "medium" }).format(new Date(opportunity.last_verified_at))}`
               : "Verified opportunity"}
           </span>
-          <Link className="text-sm font-semibold text-[#0f766e] hover:underline" href={`/discover/${opportunity.id}`}>
-            View details
-          </Link>
+          <div className="flex items-center gap-3">
+            {opportunity.application_url && <a className="flex items-center gap-1 text-sm font-semibold text-[#0f766e] hover:underline" href={opportunity.application_url} target="_blank" rel="noreferrer">Apply<ExternalLink className="h-3.5 w-3.5" /></a>}
+            <Link className="text-sm font-semibold text-[#0f766e] hover:underline" href={`/discover/${opportunity.id}`}>
+              View details
+            </Link>
+          </div>
         </div>
       </CardContent>
     </Card>

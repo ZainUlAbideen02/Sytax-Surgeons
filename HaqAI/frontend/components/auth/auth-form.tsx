@@ -19,6 +19,20 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const isRegister = mode === "register";
+  const googleOAuthEnabled = process.env.NEXT_PUBLIC_SUPABASE_GOOGLE_ENABLED === "true";
+
+  function safeNextPath() {
+    const requestedNext = searchParams.get("next");
+    return requestedNext?.startsWith("/") && !requestedNext.startsWith("//")
+      ? requestedNext
+      : "/dashboard";
+  }
+
+  function authCallbackUrl(next: string) {
+    const callback = new URL("/auth/callback", window.location.origin);
+    callback.searchParams.set("next", next);
+    return callback.toString();
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,7 +50,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           email: email.trim(),
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+            emailRedirectTo: authCallbackUrl(safeNextPath()),
             data: { display_name: displayName.trim() || null },
           },
         });
@@ -52,15 +66,31 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           password,
         });
         if (authError) throw authError;
-        const requestedNext = searchParams.get("next");
-        const next = requestedNext?.startsWith("/") && !requestedNext.startsWith("//")
-          ? requestedNext
-          : "/dashboard";
-        router.replace(next);
+        router.replace(safeNextPath());
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to complete authentication.");
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function continueWithGoogle() {
+    setError(null);
+    setNotice(null);
+    if (!supabase) {
+      setError("Authentication is not configured. Add the Supabase URL and publishable key before using Google sign-in.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error: authError } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: authCallbackUrl(safeNextPath()) },
+      });
+      if (authError) throw authError;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to start Google sign-in.");
       setBusy(false);
     }
   }
@@ -105,6 +135,15 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
               {busy ? "Please wait…" : isRegister ? "Create account" : "Sign in"}
             </Button>
           </form>
+          {googleOAuthEnabled && (
+            <>
+              <div className="my-5 flex items-center gap-3 text-xs text-[#7b8794]" aria-hidden="true"><span className="h-px flex-1 bg-[#d9e8e5]" /><span>or continue with</span><span className="h-px flex-1 bg-[#d9e8e5]" /></div>
+              <Button type="button" variant="outline" className="w-full" disabled={busy || !isSupabaseConfigured} onClick={continueWithGoogle}>
+                <span aria-hidden="true" className="font-bold text-base text-[#4285f4]">G</span>
+                Continue with Google
+              </Button>
+            </>
+          )}
           {!isRegister && (
             <p className="mt-4 text-right text-sm">
               <Link href="/forgot-password" className="font-semibold text-[#0f766e] hover:underline">Forgot password?</Link>

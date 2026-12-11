@@ -30,11 +30,15 @@ export interface Opportunity {
   id: string;
   category: OpportunityCategory;
   title: string;
+  organization: string | null;
   description: string;
   benefits: string[];
   eligibility: string[];
   required_documents: string[];
   application_procedure: string | null;
+  application_url: string | null;
+  publication_date: string | null;
+  opening_date: string | null;
   deadline: string | null;
   status: OpportunityStatus;
   verification_status: VerificationStatus;
@@ -57,11 +61,15 @@ export interface OpportunityPage {
 export interface OpportunityInput {
   category_id: string;
   title: string;
+  organization: string | null;
   description: string;
   benefits: string[];
   eligibility: string[];
   required_documents: string[];
   application_procedure: string | null;
+  application_url: string | null;
+  publication_date: string | null;
+  opening_date: string | null;
   deadline: string | null;
   status: OpportunityStatus;
   location_ids: string[];
@@ -93,6 +101,41 @@ export interface ResearchResponse {
   query: string;
   retrieved_at: string;
   items: ResearchCandidate[];
+}
+
+export interface AdminResearchSource {
+  id: string;
+  slug: string;
+  name: string;
+  base_url: string;
+  domain: string;
+  query: string;
+  category_id: string | null;
+  location_id: string | null;
+  enabled: boolean;
+  interval_minutes: number;
+  max_results: number;
+  next_run_at: string | null;
+  last_run_at: string | null;
+}
+
+export interface AdminResearchSourceInput {
+  slug: string;
+  name: string;
+  base_url: string;
+  query: string;
+  category_id: string | null;
+  location_id: string | null;
+  enabled: boolean;
+  interval_minutes: number;
+  max_results: number;
+}
+
+export interface AdminResearchSourcePage {
+  items: AdminResearchSource[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 interface RequestOptions {
@@ -272,4 +315,46 @@ export function searchAdminSources(token: string, query: string) {
     token,
     body: { query: query.trim() },
   });
+}
+
+export function fetchAdminResearchSources(token: string, limit = 50, offset = 0) {
+  return request<AdminResearchSourcePage>(`/admin/research-sources${queryString({ limit, offset })}`, { token });
+}
+
+export function createAdminResearchSource(token: string, payload: AdminResearchSourceInput) {
+  return request<AdminResearchSource>("/admin/research-sources", {
+    method: "POST",
+    token,
+    body: payload,
+  });
+}
+
+export function updateAdminResearchSource(token: string, sourceId: string, payload: Partial<AdminResearchSourceInput>) {
+  return request<AdminResearchSource>(`/admin/research-sources/${encodeURIComponent(sourceId)}`, {
+    method: "PATCH",
+    token,
+    body: payload,
+  });
+}
+
+export function disableAdminResearchSource(token: string, sourceId: string) {
+  return request<AdminResearchSource>(`/admin/research-sources/${encodeURIComponent(sourceId)}`, {
+    method: "DELETE",
+    token,
+  });
+}
+
+export function refreshAdminResearchSource(token: string, sourceId: string) {
+  return request<unknown>(`/admin/research-sources/${encodeURIComponent(sourceId)}/refresh`, {
+    method: "POST",
+    token,
+  });
+}
+
+export function fetchAdminResearchSourceLogs(token: string, sourceId: string) {
+  return request<unknown>(`/admin/research-sources/${encodeURIComponent(sourceId)}/logs`, { token });
+}
+
+export function fetchAdminResearchIngestionLog(token: string, logId: string) {
+  return request<unknown>(`/admin/research-ingestion-logs/${encodeURIComponent(logId)}`, { token });
 }

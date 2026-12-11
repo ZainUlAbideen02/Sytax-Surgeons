@@ -34,6 +34,7 @@ class LocationKind(str, enum.Enum):
     federal = "federal"
     province = "province"
     territory = "territory"
+    division = "division"
     district = "district"
     tehsil = "tehsil"
 
@@ -68,6 +69,9 @@ class User(TimestampMixin, Base):
     conversations: Mapped[list["ChatConversation"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+    interest_categories: Mapped[list["UserInterestCategory"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
 
 class UserProfile(TimestampMixin, Base):
@@ -78,6 +82,7 @@ class UserProfile(TimestampMixin, Base):
         ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False
     )
     display_name: Mapped[str | None] = mapped_column(String(120))
+    city_locality: Mapped[str | None] = mapped_column(String(120), nullable=True)
     preferred_language: Mapped[str] = mapped_column(String(10), default="ur", nullable=False)
     avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
@@ -86,7 +91,9 @@ class UserProfile(TimestampMixin, Base):
 
 class Location(Base):
     __tablename__ = "locations"
-    __table_args__ = (Index("ix_locations_parent_name", "parent_id", "name", unique=True),)
+    __table_args__ = (
+        Index("ix_locations_parent_kind_name", "parent_id", "kind", "name", unique=True),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(160), nullable=False)
@@ -276,3 +283,6 @@ class AuditEvent(Base):
 
 # Register opportunity tables on the shared metadata for Alembic and create_all tests.
 from app import opportunity_models as _opportunity_models  # noqa: E402, F401
+from app import ingestion_models as _ingestion_models  # noqa: E402, F401
+from app import account_deletion_models as _account_deletion_models  # noqa: E402, F401
+from app import profile_models as _profile_models  # noqa: E402, F401

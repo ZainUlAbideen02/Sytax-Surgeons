@@ -327,6 +327,9 @@ export default function Home() {
             <Link href="/ask-dastak" className="transition-colors hover:text-[#0f766e]">Ask Dastak</Link>
             <Link href="/discover" className="transition-colors hover:text-[#0f766e]">Discover opportunities</Link>
             <Link href="/dashboard" className="transition-colors hover:text-[#0f766e]">Dashboard</Link>
+            <Link href="/help" className="transition-colors hover:text-[#0f766e]">Help</Link>
+            <Link href="/privacy" className="transition-colors hover:text-[#0f766e]">Privacy</Link>
+            <Link href="/terms" className="transition-colors hover:text-[#0f766e]">Terms</Link>
           </nav>
         </div>
       </footer>

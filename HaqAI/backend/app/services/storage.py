@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import uuid
+from urllib.parse import quote
 
 import fitz
 import httpx
@@ -288,18 +289,111 @@ class SupabaseStorageService:
             logger.warning("Supabase signed URL HTTP error: %s", type(exc).__name__)
             raise StorageError("Unable to create temporary document access link.") from exc
 
-    def delete_object(self, storage_path: str) -> None:
+    def list_object_paths(self, prefix: str, bucket: str | None = None) -> list[str]:
+        """List files recursively under a Storage prefix, including nested folders."""
         self.ensure_configured()
+        root = prefix.strip("/")
+        if not root or any(part in (".", "..") for part in root.split("/")):
+            raise StorageError("Invalid storage prefix.")
+        bucket_name = bucket.strip() if bucket and bucket.strip() else self.bucket
+        files: set[str] = set()
+        pending = [root]
+        visited: set[str] = set()
+
+        try:
+            with httpx.Client(timeout=30.0) as client:
+                while pending:
+                    folder = pending.pop()
+                    if folder in visited:
+                        continue
+                    visited.add(folder)
+                    offset = 0
+                    while True:
+                        response = client.post(
+                            f"{self.base_url}/object/list/{quote(bucket_name, safe='')}",
+                            headers=self._headers({"Content-Type": "application/json"}),
+                            json={
+                                "prefix": f"{folder}/",
+                                "limit": 1000,
+                                "offset": offset,
+                                "sortBy": {"column": "name", "order": "asc"},
+                            },
+                        )
+                        if response.status_code == 404:
+                            break
+                        if response.status_code != 200:
+                            raise StorageError("Failed to list private storage objects.")
+                        try:
+                            entries = response.json()
+                        except ValueError as exc:
+                            raise StorageError("Storage returned an invalid object listing.") from exc
+                        if not isinstance(entries, list):
+                            raise StorageError("Storage returned an invalid object listing.")
+
+                        for entry in entries:
+                            if not isinstance(entry, dict):
+                                continue
+                            name = entry.get("name")
+                            if not isinstance(name, str) or not name or name.startswith("/"):
+                                continue
+                            segments = name.split("/")
+                            if any(segment in ("", ".", "..") for segment in segments):
+                                continue
+                            if name.startswith(f"{root}/"):
+                                object_path = name
+                            else:
+                                relative_folder = folder[len(root) :].strip("/")
+                                if relative_folder and (
+                                    name == relative_folder or name.startswith(f"{relative_folder}/")
+                                ):
+                                    object_path = f"{root}/{name}"
+                                else:
+                                    object_path = f"{folder}/{name}"
+                            if not object_path.startswith(f"{root}/"):
+                                continue
+                            if entry.get("metadata") is None:
+                                pending.append(object_path)
+                            else:
+                                files.add(object_path)
+
+                        if len(entries) < 1000:
+                            break
+                        offset += len(entries)
+        except httpx.HTTPError as exc:
+            logger.warning("Supabase storage listing HTTP error: %s", type(exc).__name__)
+            raise StorageError("Storage object listing failed due to a network error.") from exc
+
+        return sorted(files)
+
+    def delete_objects(self, storage_paths: list[str], bucket: str | None = None) -> None:
+        """Remove exact object paths in bounded batches; missing paths are idempotent."""
+        self.ensure_configured()
+        bucket_name = bucket.strip() if bucket and bucket.strip() else self.bucket
+        safe_paths = [
+            path.strip("/")
+            for path in storage_paths
+            if path.strip("/") and not any(part in (".", "..") for part in path.strip("/").split("/"))
+        ]
+        if not safe_paths:
+            return
         try:
             with httpx.Client(timeout=15.0) as client:
-                resp = client.request(
-                    "DELETE",
-                    f"{self.base_url}/object/{self.bucket}",
-                    headers=self._headers({"Content-Type": "application/json"}),
-                    json={"prefixes": [storage_path]},
-                )
-                if resp.status_code not in (200, 204, 404):
-                    raise StorageError("Failed to delete document from storage.")
+                for start in range(0, len(safe_paths), 500):
+                    resp = client.request(
+                        "DELETE",
+                        f"{self.base_url}/object/{quote(bucket_name, safe='')}",
+                        headers=self._headers({"Content-Type": "application/json"}),
+                        json={"prefixes": safe_paths[start : start + 500]},
+                    )
+                    if resp.status_code not in (200, 204, 404):
+                        raise StorageError("Failed to delete document from storage.")
         except httpx.HTTPError as exc:
             logger.warning("Supabase delete HTTP error: %s", type(exc).__name__)
             raise StorageError("Storage deletion failed due to a network error.") from exc
+
+    def delete_prefix(self, prefix: str, bucket: str | None = None) -> None:
+        """Delete all files below a private prefix. Re-running after partial work is safe."""
+        self.delete_objects(self.list_object_paths(prefix, bucket=bucket), bucket=bucket)
+
+    def delete_object(self, storage_path: str) -> None:
+        self.delete_objects([storage_path])

@@ -45,6 +45,7 @@ export function SiteHeader() {
           <Link href="/ask-dastak" className="transition-colors hover:text-[#0f766e]">Ask Dastak</Link>
           <Link href="/discover" className="transition-colors hover:text-[#0f766e]">Discover schemes</Link>
           <Link href="/dashboard" className="transition-colors hover:text-[#0f766e]">Dashboard</Link>
+          <Link href="/help" className="transition-colors hover:text-[#0f766e]">Help</Link>
           {isLoaded && (isSignedIn ? (
             <div className="flex items-center gap-3">
               {name && <span className="max-w-36 truncate text-xs text-[#52606d]" title={name}>{name}</span>}
@@ -78,6 +79,7 @@ export function SiteHeader() {
             <Link href="/ask-dastak" onClick={() => setMenuOpen(false)}>Ask Dastak</Link>
             <Link href="/discover" onClick={() => setMenuOpen(false)}>Discover schemes</Link>
             <Link href="/dashboard" onClick={() => setMenuOpen(false)}>Dashboard</Link>
+            <Link href="/help" onClick={() => setMenuOpen(false)}>Help and contact</Link>
             {isLoaded && (isSignedIn ? (
               <div className="flex flex-col items-start gap-2 border-t border-[#d9e8e5] pt-3">
                 {name && <span className="max-w-full truncate text-xs text-[#52606d]">{name}</span>}

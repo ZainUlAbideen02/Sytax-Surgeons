@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
-from app.dependencies import current_user
+from app.dependencies import current_user, is_account_deletion_blocked
 from app.models import Document, DocumentExtraction, User
 from app.schemas import (
     DocumentExtractionRead,
@@ -114,6 +114,14 @@ async def upload_document(
         )
     except FileValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    # Recheck after the potentially slow upload-body read/validation. A request that
+    # authenticated just before account deletion began must not start a late Storage write.
+    if user.supabase_user_id and is_account_deletion_blocked(db, user.supabase_user_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account deletion is in progress or this account has been deleted.",
+        )
 
     storage = SupabaseStorageService(settings)
     storage_path = generate_storage_path(user.id, validated.extension)

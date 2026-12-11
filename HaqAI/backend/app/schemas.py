@@ -1,5 +1,6 @@
 from datetime import datetime
 from enum import Enum
+from typing import Literal
 import uuid
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -25,14 +26,18 @@ class UserRead(BaseModel):
     email: EmailStr | None = None
     role: Role
     display_name: str | None = None
+    city_locality: str | None = None
     preferred_language: str = "ur"
     avatar_url: str | None = None
     location_id: uuid.UUID | None = None
     location_name: str | None = None
+    interest_category_ids: list[uuid.UUID] = Field(default_factory=list)
 
 
 class ProfileUpdate(BaseModel):
     display_name: str | None = Field(default=None, max_length=120)
+    city_locality: str | None = Field(default=None, max_length=120)
+    interest_category_ids: list[uuid.UUID] | None = Field(default=None, max_length=30)
     preferred_language: LanguageCode | None = None
 
 
@@ -48,6 +53,18 @@ class LocationRead(BaseModel):
 
 class LocationUpdate(BaseModel):
     location_id: uuid.UUID
+
+
+class AccountDeletionStatus(BaseModel):
+    request_id: uuid.UUID
+    status: str
+    requested_at: datetime
+    completed_at: datetime | None = None
+    error_code: str | None = None
+
+
+class AccountDeletionAccepted(AccountDeletionStatus):
+    status_token: str | None = None
 
 
 class DocumentExtractionRead(BaseModel):
@@ -108,6 +125,22 @@ class DocumentSignedUrlResponse(BaseModel):
     expires_in_seconds: int
 
 
+class AssistantOnlineFact(BaseModel):
+    fact: str = Field(min_length=1, max_length=2000)
+    source_ids: list[str] = Field(default_factory=list, max_length=5)
+
+
+class AssistantOnlineSource(BaseModel):
+    id: str = Field(pattern=r"^S[1-5]$")
+    title: str = Field(max_length=500)
+    url: str = Field(max_length=2048)
+    domain: str = Field(max_length=255)
+    source_classification: str = Field(max_length=64)
+    official_domain_candidate: bool
+    retrieved_at: datetime
+    snippet: str = Field(max_length=2400)
+
+
 class AskDastakStructuredResponse(BaseModel):
     document_type: str | None = None
     detected_language: str | None = None
@@ -127,6 +160,11 @@ class AskDastakStructuredResponse(BaseModel):
     next_steps: list[str] = Field(default_factory=list)
     extracted_facts: list[str] = Field(default_factory=list)
     ai_inferred_notes: list[str] = Field(default_factory=list)
+    online_research_status: Literal[
+        "not_requested", "not_run_missing_question", "results_found", "no_results", "unavailable"
+    ] = "not_requested"
+    online_facts: list[AssistantOnlineFact] = Field(default_factory=list, max_length=10)
+    online_sources: list[AssistantOnlineSource] = Field(default_factory=list, max_length=5)
 
 
 class AssistantChatRequest(BaseModel):
@@ -136,6 +174,7 @@ class AssistantChatRequest(BaseModel):
     pasted_text: str | None = Field(default=None, max_length=30000)
     input_source: str = Field(default="text", pattern="^(text|sms|document|document_plus_question)$")
     preferred_language: LanguageCode = LanguageCode.ur
+    include_online_research: bool = False
 
 
 class DocumentAnalysisRead(BaseModel):

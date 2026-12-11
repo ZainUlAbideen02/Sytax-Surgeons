@@ -236,11 +236,66 @@ export function StructuredResponseCards({ analysis, piiRedactedCategories = [] }
         </div>
       )}
 
+      {data.online_research_status !== "not_requested" && (
+        <Card className="border-[#b9d6d1] shadow-sm">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ExternalLink className="h-4 w-4 text-[#0f766e]" />
+              Optional public-source search
+            </CardTitle>
+            <p className="mb-0 text-xs leading-relaxed text-[#52606d]">
+              Search snippets are candidate evidence. Dastak has not independently verified that a page is official, current, or complete. Confirm important details on the publisher’s page.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {data.online_research_status === "not_run_missing_question" && (
+              <p className="m-0 text-sm text-[#52606d]">Add a separate question to use online search. The pasted message and uploaded file are not searched.</p>
+            )}
+            {data.online_research_status === "no_results" && (
+              <p className="m-0 text-sm text-[#52606d]">No matching pages were returned from the searched government and education domains.</p>
+            )}
+            {data.online_research_status === "unavailable" && (
+              <p className="m-0 text-sm text-[#52606d]">Public-source search is temporarily unavailable. This explanation uses your supplied text and AI interpretation only.</p>
+            )}
+            {data.online_facts.length > 0 && (
+              <div className="rounded-xl border border-[#d9e8e5] bg-[#f8f6f1] p-3">
+                <h4 className="mb-2 text-sm font-bold text-[#102a43]">Points drawn from retrieved pages</h4>
+                <ul className="m-0 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-[#334e68]">
+                  {data.online_facts.map((item, index) => (
+                    <li key={`online-fact-${index}`}>{item.fact} <span className="font-semibold text-[#0f766e]">{item.source_ids.join(", ")}</span></li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {data.online_sources.length > 0 && (
+              <ul className="m-0 space-y-3 p-0">
+                {data.online_sources.map((source) => (
+                  <li key={source.id} className="list-none rounded-xl border border-[#d9e8e5] p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="outline">{source.id}</Badge>
+                      <Badge variant={source.official_domain_candidate ? "secondary" : "outline"}>
+                        {source.official_domain_candidate ? "Possible official domain" : "Unclassified domain"}
+                      </Badge>
+                      <span className="text-xs text-[#7b8794]">Retrieved {new Date(source.retrieved_at).toLocaleString()}</span>
+                    </div>
+                    <a href={source.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-[#0f766e] underline">
+                      {source.title || source.domain}<ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                    <p className="mb-0 mt-1 text-xs text-[#7b8794]">{source.domain}</p>
+                    {source.snippet && <p className="mb-0 mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[#52606d]">{source.snippet}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#7b8794]">
         {analysis.model_name && <span>Model: {analysis.model_name}</span>}
         {analysis.total_tokens !== null && <span>Tokens: {analysis.total_tokens}</span>}
         <span>
-          Phase 2 explains your provided text only and does not perform live online verification.
+          Online search is optional; retrieved pages are not an official verification.
         </span>
       </div>
     </div>

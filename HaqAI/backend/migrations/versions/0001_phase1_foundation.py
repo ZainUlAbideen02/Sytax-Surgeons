@@ -11,8 +11,19 @@ depends_on = None
 
 def upgrade() -> None:
     uuid = postgresql.UUID(as_uuid=True)
-    role = sa.Enum("citizen", "admin", "super_admin", name="userrole")
-    location_kind = sa.Enum("country", "federal", "province", "territory", "district", "tehsil", name="locationkind")
+    role = postgresql.ENUM(
+        "citizen", "admin", "super_admin", name="userrole", create_type=False
+    )
+    location_kind = postgresql.ENUM(
+        "country",
+        "federal",
+        "province",
+        "territory",
+        "district",
+        "tehsil",
+        name="locationkind",
+        create_type=False,
+    )
     bind = op.get_bind()
     if bind.dialect.name != "postgresql":
         uuid = sa.String(36)
@@ -41,7 +52,5 @@ def downgrade() -> None:
     op.drop_table("user_profiles")
     op.drop_index("ix_users_email", table_name="users")
     op.drop_table("users")
-    bind = op.get_bind()
-    if bind.dialect.name == "postgresql":
-        sa.Enum(name="locationkind").drop(bind, checkfirst=True)
-        sa.Enum(name="userrole").drop(bind, checkfirst=True)
+    # Keep enum types on downgrade because this migration can safely reuse types
+    # that already existed in the Supabase schema before the application tables.

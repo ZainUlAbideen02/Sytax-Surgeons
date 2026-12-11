@@ -4,7 +4,7 @@ import ipaddress
 import logging
 import re
 from typing import Any, Protocol
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
@@ -43,20 +43,30 @@ class SourceCandidate:
 
 
 class SearchProvider(Protocol):
-    def search(self, query: str, max_results: int = 5) -> list[SourceCandidate]:
+    def search(
+        self,
+        query: str,
+        max_results: int = 5,
+        include_domains: list[str] | None = None,
+    ) -> list[SourceCandidate]:
         """Search the public web and return source-attributed candidates."""
 
 
 def validate_https_source_url(value: str) -> tuple[str, str]:
     """Return a normalized HTTPS URL and public hostname, rejecting unsafe URLs."""
     try:
-        parsed = urlsplit(value.strip())
+        raw_value = value.strip()
+        if len(raw_value) > 2048:
+            raise ValueError("Source URLs cannot exceed 2048 characters")
+        parsed = urlsplit(raw_value)
         host = (parsed.hostname or "").encode("idna").decode("ascii").lower().rstrip(".")
         port = parsed.port
     except (ValueError, UnicodeError, AttributeError) as exc:
         raise ValueError("Source URL is invalid") from exc
     if parsed.scheme.lower() != "https" or not host or parsed.username or parsed.password:
         raise ValueError("Source URLs must be valid HTTPS URLs")
+    if len(host) > 253:
+        raise ValueError("Source URL hostname is too long")
     if port not in (None, 443):
         raise ValueError("Source URLs must use the standard HTTPS port")
     if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
@@ -84,6 +94,31 @@ def classify_source_domain(domain: str) -> tuple[str, bool]:
 
 def normalize_query_key(value: str) -> str:
     return " ".join(value.casefold().split())[:MAX_QUERY_LENGTH]
+
+
+def normalize_search_domain(value: str) -> str:
+    host = value.strip().lower().rstrip(".")
+    if host.startswith("www."):
+        host = host[4:]
+    _url, parsed_host = validate_https_source_url(f"https://{host}/")
+    return parsed_host
+
+
+def canonicalize_candidate_url(value: str) -> tuple[str, str]:
+    """Normalize URL identity for global candidate de-duplication."""
+    normalized, domain = validate_https_source_url(value)
+    parsed = urlsplit(normalized)
+    canonical_domain = domain.removeprefix("www.")
+    retained_query = [
+        (key, item)
+        for key, item in parse_qsl(parsed.query, keep_blank_values=True)
+        if not key.casefold().startswith("utm_")
+        and key.casefold() not in {"fbclid", "gclid", "mc_cid", "mc_eid"}
+    ]
+    retained_query.sort()
+    path = parsed.path.rstrip("/") or "/"
+    canonical = urlunsplit(("https", canonical_domain, path, urlencode(retained_query), ""))
+    return canonical, canonical_domain
 
 
 def _bounded_score(value: Any) -> float:
@@ -161,7 +196,12 @@ class TavilySearchProvider:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
 
-    def search(self, query: str, max_results: int = 5) -> list[SourceCandidate]:
+    def search(
+        self,
+        query: str,
+        max_results: int = 5,
+        include_domains: list[str] | None = None,
+    ) -> list[SourceCandidate]:
         normalized_query = " ".join(query.split())
         if not normalized_query or len(normalized_query) > MAX_QUERY_LENGTH:
             raise ValueError("Search query must be between 1 and 300 characters")
@@ -179,6 +219,13 @@ class TavilySearchProvider:
             "include_answer": False,
             "include_raw_content": False,
         }
+        if include_domains:
+            try:
+                payload["include_domains"] = sorted(
+                    {normalize_search_domain(domain) for domain in include_domains}
+                )
+            except ValueError as exc:
+                raise ValueError("Search scope contains an invalid domain") from exc
         try:
             with httpx.Client(timeout=httpx.Timeout(15.0), follow_redirects=False) as client:
                 response = client.post(TAVILY_SEARCH_URL, json=payload)

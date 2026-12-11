@@ -10,6 +10,20 @@ export interface UserRead {
   avatar_url: string | null;
   location_id: string | null;
   location_name: string | null;
+  city_locality: string | null;
+  interest_category_ids: string[];
+}
+
+export interface AccountDeletionStatus {
+  request_id: string;
+  status: "pending" | "processing" | "failed" | "completed" | string;
+  requested_at: string;
+  completed_at: string | null;
+  error_code?: string | null;
+}
+
+export interface AccountDeletionRequest extends AccountDeletionStatus {
+  status_token?: string | null;
 }
 
 export interface LocationRead {
@@ -99,6 +113,18 @@ export interface AskDastakStructuredResponse {
   next_steps: string[];
   extracted_facts: string[];
   ai_inferred_notes: string[];
+  online_research_status: "not_requested" | "not_run_missing_question" | "results_found" | "no_results" | "unavailable";
+  online_facts: { fact: string; source_ids: string[] }[];
+  online_sources: {
+    id: string;
+    title: string;
+    url: string;
+    domain: string;
+    source_classification: string;
+    official_domain_candidate: boolean;
+    retrieved_at: string;
+    snippet: string;
+  }[];
 }
 
 export interface DocumentAnalysisRead {
@@ -177,10 +203,11 @@ async function apiRequest<T>(
     token?: string | null;
     body?: unknown;
     isFormData?: boolean;
+    extraHeaders?: Record<string, string>;
   } = {}
 ): Promise<T> {
   const baseUrl = getApiBaseUrl();
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...options.extraHeaders };
   if (options.token) {
     headers["Authorization"] = `Bearer ${options.token}`;
   }
@@ -227,13 +254,22 @@ export function fetchMe(token: string) {
   return apiRequest<UserRead>("/auth/me", { token });
 }
 
+export function fetchProfile(token: string) {
+  return apiRequest<UserRead>("/profile", { token });
+}
+
 export function fetchLocations() {
   return apiRequest<LocationRead[]>("/locations");
 }
 
 export function updateProfile(
   token: string,
-  payload: { display_name?: string | null; preferred_language?: LanguageCode }
+  payload: {
+    display_name?: string | null;
+    preferred_language?: LanguageCode;
+    city_locality?: string | null;
+    interest_category_ids?: string[];
+  }
 ) {
   return apiRequest<UserRead>("/profile", { method: "PUT", token, body: payload });
 }
@@ -243,6 +279,16 @@ export function updateProfileLocation(token: string, locationId: string) {
     method: "PUT",
     token,
     body: { location_id: locationId },
+  });
+}
+
+export function deleteAccount(token: string) {
+  return apiRequest<AccountDeletionRequest>("/profile/account", { method: "DELETE", token });
+}
+
+export function fetchAccountDeletionStatus(statusToken: string) {
+  return apiRequest<AccountDeletionStatus>("/profile/account/deletion", {
+    extraHeaders: { "X-Account-Deletion-Token": statusToken },
   });
 }
 
@@ -325,6 +371,7 @@ export function sendAssistantChat(
     pasted_text?: string | null;
     input_source: "text" | "sms" | "document" | "document_plus_question";
     preferred_language: LanguageCode;
+    include_online_research?: boolean;
   }
 ) {
   return apiRequest<AssistantChatResponse>("/assistant/chat", {

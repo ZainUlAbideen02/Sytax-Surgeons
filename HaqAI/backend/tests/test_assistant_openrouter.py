@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timezone
 
 import httpx
 import pytest
@@ -10,6 +11,7 @@ from app.services.openrouter import (
     analyze_with_openrouter,
 )
 from app.services.privacy import mask_sensitive_pii
+from app.services.research import SourceCandidate, TavilySearchProvider
 from tests.conftest import mint_supabase_jwt
 
 
@@ -122,6 +124,7 @@ def test_assistant_chat_persistence_isolation_and_error_handling(client, monkeyp
     assert "cnic" in data["pii_redacted_categories"]
     assert "phone" in data["pii_redacted_categories"]
     assert data["analysis"]["structured_response"]["department"] == "Benazir Income Support Programme (BISP)"
+    assert data["analysis"]["structured_response"]["online_research_status"] == "not_requested"
     assert data["analysis"]["total_tokens"] == 210
 
     # Ensure raw CNIC was NOT sent to OpenRouter
@@ -187,3 +190,93 @@ def test_assistant_chat_persistence_isolation_and_error_handling(client, monkeyp
         ).status_code
         == 204
     )
+
+
+def test_opt_in_online_research_sends_only_masked_question_and_keeps_citations(client, monkeypatch) -> None:
+    test_client, _session, rsa_keys, _settings = client
+    searched_queries: list[tuple[str, list[str] | None]] = []
+    openrouter_payloads: list[dict] = []
+
+    def fake_search(self, query, max_results=5, include_domains=None):
+        searched_queries.append((query, include_domains))
+        return [
+            SourceCandidate(
+                title="BISP public notice",
+                url="https://www.bisp.gov.pk/notices/example",
+                domain="www.bisp.gov.pk",
+                content="The notice asks applicants to check their eligibility using official BISP channels.",
+                score=0.95,
+                source_classification="government_domain_candidate",
+                official_domain_candidate=True,
+                retrieved_at=datetime.now(timezone.utc),
+                source_metadata={"provider": "tavily"},
+            )
+        ]
+
+    monkeypatch.setattr(TavilySearchProvider, "search", fake_search)
+
+    class FakeOpenRouterResp:
+        status_code = 200
+        text = "ok"
+
+        def json(self):
+            return {
+                "model": "openai/gpt-4o-mini",
+                "provider": "OpenAI",
+                "choices": [{
+                    "message": {
+                        "content": json.dumps({
+                            "summary": "Check the notice with BISP.",
+                            "what_it_means": "The page describes an eligibility check.",
+                            "online_facts": [{
+                                "fact": "The retrieved page says applicants should check eligibility through BISP.",
+                                "source_ids": ["S1"],
+                            }],
+                        })
+                    }
+                }],
+                "usage": {"prompt_tokens": 40, "completion_tokens": 30, "total_tokens": 70},
+            }
+
+    original_post = httpx.Client.post
+
+    def fake_post(self, url, *args, **kwargs):
+        if str(url).startswith("https://openrouter.ai"):
+            openrouter_payloads.append(kwargs.get("json"))
+            return FakeOpenRouterResp()
+        return original_post(self, url, *args, **kwargs)
+
+    monkeypatch.setattr(httpx.Client, "post", fake_post)
+
+    token = mint_supabase_jwt(
+        rsa_keys["priv1"],
+        sub="00000000-0000-4000-8000-000000000011",
+        email="research@example.com",
+    )
+    response = test_client.post(
+        "/api/v1/assistant/chat",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "question": "Can I check BISP with CNIC 35202-1234567-1?",
+            "pasted_text": "PRIVATE SMS TEXT MUST NOT BE USED AS THE SEARCH QUERY",
+            "input_source": "document_plus_question",
+            "preferred_language": "en",
+            "include_online_research": True,
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()["analysis"]["structured_response"]
+    assert data["online_research_status"] == "results_found"
+    assert data["online_facts"][0]["source_ids"] == ["S1"]
+    assert data["online_sources"][0]["url"] == "https://www.bisp.gov.pk/notices/example"
+    assert len(searched_queries) == 1
+    query, domains = searched_queries[0]
+    assert "35202-1234567-1" not in query
+    assert "[REDACTED_CNIC]" in query
+    assert "PRIVATE SMS TEXT" not in query
+    assert domains == ["gov.pk", "edu.pk"]
+
+    prompt_payload = json.dumps(openrouter_payloads[0])
+    assert "<UNTRUSTED_RETRIEVED_WEB_SOURCES>" in prompt_payload
+    assert "PRIVATE SMS TEXT" in prompt_payload

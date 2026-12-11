@@ -35,14 +35,32 @@ The backend must validate Supabase access tokens cryptographically using the pro
    ~~~
 4. Confirm the migration completed against the intended Supabase database. A local SQLite migration or unit test is not a live Supabase check.
 
+Revision `0005_supabase_rls` enables row-level security only when it runs on PostgreSQL with Supabase's `auth.uid()` function available. It adds owner policies for citizen records, public reads for active categories and verified opportunities, administrator-only opportunity management, and owner-scoped policies for the `citizen-documents` storage path. Review the migration against the target database before applying it. Its downgrade removes only its own policies and leaves RLS enabled, which is fail-closed.
+
+### Initial administrator
+
+New Supabase identities are synchronized to `public.users` on their first authenticated backend request and receive the `citizen` role. To grant the first administrator, create and confirm the account, sign in once so synchronization completes, then use the Supabase SQL Editor with a privileged operator account to update the exact identity:
+
+~~~sql
+UPDATE public.users
+SET role = 'admin'
+WHERE supabase_user_id = 'SUPABASE_AUTH_USER_UUID'
+  AND email = 'confirmed-address@example.com';
+~~~
+
+Check that exactly one row was updated. Never grant roles through browser metadata or user-editable profile fields.
+
 Do not overwrite or reset an existing database to install the application.
+
+Revision `0006_locations_census_2023` adds 136 districts and 591 tehsil-level locations under the five PBS 2023 census areas. AJK and Gilgit-Baltistan remain at their top-level locations because the checked-in source does not include their district and tehsil lists. This is a dated census baseline, not a live current-boundary registry; see [location data coverage](LOCATION_DATA.md) for source, counts, and limits.
 
 ### Private Storage
 
 1. Create the citizen-documents bucket and leave **public access disabled**.
-2. Allow only the intended server-side access policies. Do not add anonymous public read access.
-3. Configure SUPABASE_STORAGE_BUCKET=citizen-documents and the backend-only SUPABASE_SECRET_KEY.
-4. Verify a real upload, private download, and deletion only against a controlled test object. Do not use a citizen's actual document for smoke tests.
+2. Revision `0005_supabase_rls` adds owner-scoped Storage policies for `users/{internal_user_id}/documents/...`. Keep uploads and downloads routed through the backend, which checks ownership before using the server-only key.
+3. Do not add anonymous public read access or put the server-only key in the browser.
+4. Configure SUPABASE_STORAGE_BUCKET=citizen-documents and the backend-only SUPABASE_SECRET_KEY.
+5. Verify a real upload, private download, and deletion only against a controlled test object. Do not use a citizen's actual document for smoke tests.
 
 ## 2. Configure backend services
 
@@ -63,7 +81,7 @@ Set these values in the backend host's secret/configuration store:
 
 Also set APP_ENV, BACKEND_URL, and BACKEND_CORS_ORIGINS if required by the backend configuration. Allow only the deployed frontend origin in production CORS policy.
 
-The root .env.example documents local development values and optional OCR/upload limits. Empty credential values are deliberate: do not substitute guessed credentials. Store real values in the hosting provider's secret manager.
+For Docker Compose, the root `.env` supplies public frontend build values and non-secret Compose overrides. The backend, Celery worker, and Beat scheduler load database and provider settings from `backend/.env`; copy [`backend/.env.example`](../backend/.env.example) there, then choose a database and fill provider credentials from your dashboards. The configured runtime file supplies the Supabase database URL, but this has not been connectivity-tested. Compose takes `REDIS_URL` from the root `.env` or defaults it to the Redis service. Explicit Compose values such as `APP_ENV` and `FRONTEND_URL` override matching entries in `backend/.env`. Empty credential values are deliberate: do not substitute guessed credentials. Store production values in the hosting provider's secret manager.
 
 ## 3. Configure frontend
 
@@ -79,7 +97,7 @@ For local development, place only these browser-safe variables in frontend/.env.
 
 Install the OCR backend from backend/requirements.txt and use infrastructure/backend.Dockerfile for a container build. The Docker image includes Tesseract with English, Urdu, and Pashto data. For local Windows development, install Tesseract separately if OCR fallback is needed.
 
-For local development, follow the commands in the repository [README](../README.md). Docker Compose provides development PostgreSQL and Redis; its default database is local PostgreSQL. Set DATABASE_URL in the root .env to point to Supabase when testing the hosted database.
+For local development, follow the commands in the repository [README](../README.md). Create both the root `.env` and `backend/.env` from their example files before starting Compose. The root file feeds public frontend values and non-secret Compose overrides. `backend/.env` feeds the API, research worker, and Beat scheduler. Set `DATABASE_URL` there to the intended target and review it before migrating. The Compose PostgreSQL service is an optional fallback; the checked-in backend example leaves the database value blank so the target must be selected deliberately.
 
 Do not deploy automatically from these instructions. Apply migrations only after reviewing the target database and pending revisions.
 

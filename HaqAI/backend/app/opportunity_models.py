@@ -72,6 +72,10 @@ class Opportunity(Base):
             "verification_status IN ('unverified', 'verified', 'needs_review', 'conflicting', 'rejected')",
             name="ck_opportunities_verification_status",
         ),
+        CheckConstraint(
+            "application_url IS NULL OR lower(application_url) LIKE 'https://%'",
+            name="ck_opportunities_application_url_https",
+        ),
         Index("ix_opportunities_publication", "verification_status", "status", "updated_at"),
         Index("ix_opportunities_category_status", "category_id", "verification_status", "status"),
         Index("ix_opportunities_deadline", "deadline"),
@@ -83,11 +87,15 @@ class Opportunity(Base):
         ForeignKey("opportunity_categories.id", ondelete="RESTRICT"), nullable=False
     )
     title: Mapped[str] = mapped_column(String(250), nullable=False)
+    organization: Mapped[str | None] = mapped_column(String(250), nullable=True)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     benefits: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     eligibility: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     required_documents: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     application_procedure: Mapped[str | None] = mapped_column(Text, nullable=True)
+    application_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    publication_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    opening_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="unknown")
     verification_status: Mapped[str] = mapped_column(
@@ -216,6 +224,12 @@ class ResearchCandidate(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
     requested_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    source_registry_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("research_sources.id", ondelete="SET NULL"), nullable=True
+    )
+    ingestion_log_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("research_ingestion_logs.id", ondelete="SET NULL"), nullable=True
     )
     query: Mapped[str] = mapped_column(String(300), nullable=False)
     query_key: Mapped[str] = mapped_column(String(300), nullable=False)

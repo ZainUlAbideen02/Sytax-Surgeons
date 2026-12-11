@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.account_deletion_models import AccountDeletionRequest
 from app.config import get_settings
 from app.database import get_db
 from app.models import User, UserProfile, UserRole
@@ -17,6 +18,7 @@ from app.security import (
     fetch_supabase_auth_user,
     verify_supabase_access_token,
 )
+from app.services.account_deletion import supabase_user_id_hash
 from app.services.audit import record_audit_event
 
 logger = logging.getLogger(__name__)
@@ -78,7 +80,6 @@ def sync_supabase_user(
             db.commit()
             db.refresh(user)
         return user
-
     candidate_email = _normalized_email(claims.email)
     legacy_user = None
     confirmed_auth_user = claims.auth_user
@@ -159,6 +160,15 @@ def sync_supabase_user(
         return user
 
 
+def is_account_deletion_blocked(db: Session, supabase_user_id) -> bool:
+    deletion_hash = supabase_user_id_hash(supabase_user_id)
+    return db.scalar(
+        select(AccountDeletionRequest.id).where(
+            AccountDeletionRequest.supabase_user_id_hash == deletion_hash
+        )
+    ) is not None
+
+
 def verify_request_claims(request: Request) -> tuple[VerifiedSupabaseClaims, str]:
     token = _extract_bearer_token(request)
     if not token:
@@ -176,6 +186,11 @@ def current_user(
     db: Session = Depends(get_db),
 ) -> User:
     claims, access_token = verified
+    if is_account_deletion_blocked(db, claims.supabase_user_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account deletion is in progress or this account has been deleted.",
+        )
     try:
         user = sync_supabase_user(db, claims=claims, access_token=access_token)
     except SupabaseAuthUnavailable as exc:

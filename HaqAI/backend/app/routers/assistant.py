@@ -21,6 +21,7 @@ from app.schemas import (
     AskDastakStructuredResponse,
     AssistantChatRequest,
     AssistantChatResponse,
+    AssistantOnlineSource,
     ChatConversationDetail,
     ChatConversationSummary,
     ChatMessageRead,
@@ -35,6 +36,7 @@ from app.services.openrouter import (
 )
 from app.services.privacy import mask_sensitive_pii, safe_input_preview
 from app.services.rate_limit import enforce_daily_quota, enforce_rate_limit
+from app.services.research import SearchProviderError, SourceCandidate, TavilySearchProvider
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/assistant", tags=["assistant"])
@@ -84,6 +86,65 @@ def _build_conversation_title(question: str | None, doc: Document | None) -> str
     if doc:
         return f"Document: {doc.original_filename}"[:180]
     return "Ask Dastak inquiry"
+
+
+def _retrieve_online_sources(
+    *,
+    query: str | None,
+    enabled: bool,
+    settings,
+) -> tuple[str, list[AssistantOnlineSource], str | None]:
+    if not enabled:
+        return "not_requested", [], None
+    if not query or not query.strip():
+        return "not_run_missing_question", [], None
+
+    try:
+        candidates = TavilySearchProvider(settings).search(
+            query[:300],
+            max_results=5,
+            include_domains=["gov.pk", "edu.pk"],
+        )
+    except SearchProviderError as exc:
+        logger.info("Optional Ask Dastak online research unavailable (%s)", type(exc).__name__)
+        return "unavailable", [], None
+    except ValueError as exc:
+        logger.info("Optional Ask Dastak online research rejected (%s)", type(exc).__name__)
+        return "unavailable", [], None
+
+    if not candidates:
+        return "no_results", [], None
+
+    sources: list[AssistantOnlineSource] = []
+    prompt_lines: list[str] = []
+    for index, candidate in enumerate(candidates[:5], start=1):
+        source_id = f"S{index}"
+        source = AssistantOnlineSource(
+            id=source_id,
+            title=candidate.title[:500],
+            url=candidate.url,
+            domain=candidate.domain,
+            source_classification=candidate.source_classification[:64],
+            official_domain_candidate=candidate.official_domain_candidate,
+            retrieved_at=candidate.retrieved_at,
+            snippet=candidate.content[:2400],
+        )
+        sources.append(source)
+        domain_label = (
+            "government/education-domain candidate (heuristic; not a verification)"
+            if candidate.official_domain_candidate
+            else "not classified as a government or education domain"
+        )
+        prompt_lines.extend(
+            [
+                f"[{source_id}] {source.title}",
+                f"URL: {source.url}",
+                f"Domain: {source.domain} ({domain_label})",
+                f"Retrieved excerpt: {source.snippet}",
+                "",
+            ]
+        )
+    return "results_found", sources, "\n".join(prompt_lines)
 
 
 @router.post("/chat", response_model=AssistantChatResponse)
@@ -149,6 +210,11 @@ def chat_with_assistant(
     masked_question, q_redacted = mask_sensitive_pii(question) if question else (None, [])
     masked_doc_text, d_redacted = mask_sensitive_pii(combined_doc_text) if combined_doc_text else (None, [])
     redacted_categories = list(dict.fromkeys(q_redacted + d_redacted))
+    online_status, online_sources, online_context = _retrieve_online_sources(
+        query=masked_question,
+        enabled=payload.include_online_research,
+        settings=settings,
+    )
 
     preview_source = question or combined_doc_text or ""
     analysis = DocumentAnalysis(
@@ -178,6 +244,7 @@ def chat_with_assistant(
             preferred_language=payload.preferred_language.value,
             user_region=user_region,
             history=history,
+            online_context=online_context,
             settings=settings,
         )
     except OpenRouterConfigError as exc:
@@ -227,7 +294,20 @@ def chat_with_assistant(
         db.commit()
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
 
-    analysis.structured_response = result.structured.model_dump()
+    valid_source_ids = {source.id for source in online_sources}
+    online_facts = [
+        fact
+        for fact in result.structured.online_facts
+        if fact.source_ids and set(fact.source_ids).issubset(valid_source_ids)
+    ]
+    structured = result.structured.model_copy(
+        update={
+            "online_research_status": online_status,
+            "online_sources": online_sources,
+            "online_facts": online_facts,
+        }
+    )
+    analysis.structured_response = structured.model_dump(mode="json")
     analysis.model_name = result.model_name
     analysis.provider_name = result.provider_name
     analysis.prompt_tokens = result.prompt_tokens

@@ -76,6 +76,7 @@ export function AskDastakWorkspace() {
 
   const [language, setLanguage] = useState<LanguageCode>("ur");
   const [inputMode, setInputMode] = useState<"text" | "sms">("text");
+  const [includeOnlineResearch, setIncludeOnlineResearch] = useState(false);
   const [questionText, setQuestionText] = useState("");
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessageRead[]>([]);
@@ -301,6 +302,7 @@ export function AskDastakWorkspace() {
         pasted_text: inputMode === "sms" ? trimmedInput || null : null,
         input_source: inputSource,
         preferred_language: language,
+        include_online_research: includeOnlineResearch,
       });
 
       setStage("generating_explanation");
@@ -750,6 +752,26 @@ export function AskDastakWorkspace() {
               }
               className="min-h-[120px]"
             />
+
+            <div className="mt-3 rounded-xl border border-[#d9e8e5] bg-[#f8f6f1] p-3">
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm font-semibold text-[#102a43]">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-[#0f766e]"
+                  checked={includeOnlineResearch}
+                  onChange={(event) => setIncludeOnlineResearch(event.target.checked)}
+                />
+                Search public government and education websites using my question
+              </label>
+              <p className="mb-0 ml-6 mt-1 text-xs leading-relaxed text-[#52606d]">
+                Optional. Only a separate typed question is sent to Tavily after detected IDs and contact details are masked. Uploaded files, pasted SMS text, and conversation history are not sent in this search. Results are source candidates, not official verification.
+              </p>
+              {includeOnlineResearch && inputMode === "sms" && (
+                <p className="mb-0 ml-6 mt-1 text-xs text-amber-800">
+                  Switch to “Ask a question” and enter a separate question to search; the pasted SMS itself will not be sent.
+                </p>
+              )}
+            </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <span className="text-xs text-[#52606d]">

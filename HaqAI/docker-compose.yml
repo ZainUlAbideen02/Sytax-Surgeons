@@ -6,10 +6,12 @@ services:
       args:
         NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-https://djmprrlvlmlireqleewl.supabase.co}
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
+        NEXT_PUBLIC_SUPABASE_GOOGLE_ENABLED: ${NEXT_PUBLIC_SUPABASE_GOOGLE_ENABLED:-false}
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
     environment:
       NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-https://djmprrlvlmlireqleewl.supabase.co}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
+      NEXT_PUBLIC_SUPABASE_GOOGLE_ENABLED: ${NEXT_PUBLIC_SUPABASE_GOOGLE_ENABLED:-false}
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
     ports:
       - "3000:3000"
@@ -20,21 +22,15 @@ services:
     build:
       context: ./backend
       dockerfile: ../infrastructure/backend.Dockerfile
+    env_file:
+      - ./backend/.env
     environment:
       APP_ENV: ${APP_ENV:-development}
       APP_NAME: ${APP_NAME:-Dastak API}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       BACKEND_URL: ${BACKEND_URL:-http://localhost:8000}
       BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-http://localhost:3000}
-      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://dastak:dastak@postgres:5432/dastak}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-      SUPABASE_URL: ${SUPABASE_URL:-https://djmprrlvlmlireqleewl.supabase.co}
-      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
-      SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-citizen-documents}
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openai/gpt-4o-mini}
-      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
-      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
       MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-10}
       MAX_PDF_PAGES: ${MAX_PDF_PAGES:-15}
       OCR_PRIMARY_ENGINE: ${OCR_PRIMARY_ENGINE:-paddleocr}
@@ -42,8 +38,46 @@ services:
       TESSERACT_CMD: ${TESSERACT_CMD:-}
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  research-worker:
+    build:
+      context: ./backend
+      dockerfile: ../infrastructure/backend.Dockerfile
+    command: ["celery", "-A", "app.celery_app:celery_app", "worker", "--loglevel=INFO", "--concurrency=2"]
+    env_file:
+      - ./backend/.env
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    depends_on:
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  research-beat:
+    build:
+      context: ./backend
+      dockerfile: ../infrastructure/backend.Dockerfile
+    command: ["celery", "-A", "app.celery_app:celery_app", "beat", "--loglevel=INFO"]
+    env_file:
+      - ./backend/.env
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    depends_on:
+      backend:
         condition: service_healthy
       redis:
         condition: service_started

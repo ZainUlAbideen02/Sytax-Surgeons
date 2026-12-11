@@ -96,11 +96,15 @@ class OpportunitySourceRead(BaseModel):
 class OpportunityCreate(BaseModel):
     category_id: uuid.UUID
     title: str = Field(min_length=2, max_length=250)
+    organization: str | None = Field(default=None, max_length=250)
     description: str = Field(min_length=1, max_length=20000)
     benefits: list[str] = Field(default_factory=list, max_length=30)
     eligibility: list[str] = Field(default_factory=list, max_length=40)
     required_documents: list[str] = Field(default_factory=list, max_length=40)
     application_procedure: str | None = Field(default=None, max_length=12000)
+    application_url: str | None = Field(default=None, max_length=2048)
+    publication_date: date | None = None
+    opening_date: date | None = None
     deadline: date | None = None
     status: OpportunityStatus = "unknown"
     location_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
@@ -114,6 +118,22 @@ class OpportunityCreate(BaseModel):
             raise ValueError("Each item must be 1000 characters or fewer")
         return cleaned
 
+    @field_validator("organization")
+    @classmethod
+    def clean_organization(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = " ".join(value.split())
+        return value or None
+
+    @field_validator("application_url")
+    @classmethod
+    def validate_application_url(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        normalized, _domain = validate_https_source_url(value)
+        return normalized
+
     @model_validator(mode="after")
     def unique_locations(self):
         self.location_ids = list(dict.fromkeys(self.location_ids))
@@ -123,11 +143,15 @@ class OpportunityCreate(BaseModel):
 class OpportunityPatch(BaseModel):
     category_id: uuid.UUID | None = None
     title: str | None = Field(default=None, min_length=2, max_length=250)
+    organization: str | None = Field(default=None, max_length=250)
     description: str | None = Field(default=None, min_length=1, max_length=20000)
     benefits: list[str] | None = Field(default=None, max_length=30)
     eligibility: list[str] | None = Field(default=None, max_length=40)
     required_documents: list[str] | None = Field(default=None, max_length=40)
     application_procedure: str | None = Field(default=None, max_length=12000)
+    application_url: str | None = Field(default=None, max_length=2048)
+    publication_date: date | None = None
+    opening_date: date | None = None
     deadline: date | None = None
     status: OpportunityStatus | None = None
     location_ids: list[uuid.UUID] | None = Field(default=None, max_length=50)
@@ -143,6 +167,22 @@ class OpportunityPatch(BaseModel):
             raise ValueError("Each item must be 1000 characters or fewer")
         return cleaned
 
+    @field_validator("organization")
+    @classmethod
+    def clean_organization(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = " ".join(value.split())
+        return value or None
+
+    @field_validator("application_url")
+    @classmethod
+    def validate_application_url(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        normalized, _domain = validate_https_source_url(value)
+        return normalized
+
     @model_validator(mode="after")
     def reject_null_required_values(self):
         for field_name in ("category_id", "title", "description", "benefits", "eligibility", "required_documents", "status", "location_ids", "sources"):
@@ -157,11 +197,16 @@ class OpportunityRead(BaseModel):
     id: uuid.UUID
     category: OpportunityCategoryRead
     title: str
+    organization: str | None = None
     description: str
     benefits: list[str]
     eligibility: list[str]
     required_documents: list[str]
     application_procedure: str | None = None
+    application_url: str | None = None
+    publication_date: date | None = None
+    opening_date: date | None = None
+    # `deadline` is the public API's closing-date field for backward compatibility.
     deadline: date | None = None
     status: OpportunityStatus
     verification_status: VerificationStatus

@@ -13,6 +13,7 @@ Dastak is an independent citizen-information service for Pakistan. It helps peop
 - **Tavily**: Used behind a dedicated search-provider abstraction. Search results retain URL, source metadata, retrieval time, and source classification; they are evidence for review and are not automatic publication approval.
 - **OCR tools**: PyMuPDF extracts embedded PDF text. Scanned PDF pages and images use PaddleOCR where available and Tesseract fallback. Extracted text should remain reviewable by the user.
 - **Redis**: Optional shared backing store for rate limits and quotas. In-memory fallback, if used by the running configuration, is appropriate only for a single process and is not shared across workers.
+- **Background work**: OCR currently runs synchronously in the document upload request. Celery is not configured in this phase; deploy the backend on a persistent ASGI host and account for OCR processing timeouts until a job queue is introduced.
 
 ## Authentication and authorization
 
@@ -47,6 +48,7 @@ The exact token verification method must match the Supabase project's configured
 
 - Opportunity details should include category, real geographic coverage, eligibility information, required documents, benefits, application procedure, official sources, and verification state where known.
 - Federal coverage and regional coverage are separate data. A user's home location and the region they are exploring are separate controls.
+- The location seed includes the PBS 2023 census hierarchy for Punjab, Sindh, Khyber Pakhtunkhwa, Balochistan, and ICT. AJK and Gilgit-Baltistan remain at their top-level locations because the checked-in source does not include their district and tehsil lists. Treat the seeded hierarchy as a dated census baseline, not a live current-boundary registry; see [location data coverage](LOCATION_DATA.md).
 - The UI should show deadline and active status only when supported by sufficiently current evidence. Unknown or conflicting information remains visibly uncertain.
 - Tavily results are candidate sources. Prefer official government departments, public institutions, and official welfare organizations. Preserve source metadata and flag conflicts.
 - Do not automatically publish an unverified search result or describe a secondary source as official.

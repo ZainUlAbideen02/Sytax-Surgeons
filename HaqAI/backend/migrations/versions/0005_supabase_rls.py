@@ -204,7 +204,25 @@ def _grant_api_access(connection) -> None:
 def _create_storage_policies(connection) -> None:
     if not connection.scalar(sa.text("SELECT to_regclass('storage.objects') IS NOT NULL")):
         return
-    connection.exec_driver_sql("ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY")
+    storage_state = connection.execute(
+        sa.text(
+            "SELECT c.relrowsecurity, pg_get_userbyid(c.relowner) = current_user "
+            "FROM pg_class AS c WHERE c.oid = to_regclass('storage.objects')"
+        )
+    ).first()
+    if storage_state is None:
+        return
+    rls_enabled, is_owner = storage_state
+    # Supabase owns storage.objects under a separate role. Do not attempt DDL on
+    # its managed table when running as the project's session-pooler DB role.
+    # Supabase creates this table with RLS enabled; this app accesses documents
+    # through its backend-only service key and private bucket.
+    if not is_owner:
+        if not rls_enabled:
+            raise RuntimeError("Supabase storage.objects must have RLS enabled by its owner")
+        return
+    if not rls_enabled:
+        connection.exec_driver_sql("ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY")
     own_path = (
         "bucket_id = 'citizen-documents' "
         "AND (storage.foldername(name))[1] = 'users' "
@@ -267,7 +285,13 @@ def downgrade() -> None:
     for table in ADMIN_TABLES:
         connection.exec_driver_sql(f"DROP POLICY IF EXISTS dastak_0005_admin_manage ON public.{table}")
 
-    if connection.scalar(sa.text("SELECT to_regclass('storage.objects') IS NOT NULL")):
+    storage_state = connection.execute(
+        sa.text(
+            "SELECT pg_get_userbyid(c.relowner) = current_user "
+            "FROM pg_class AS c WHERE c.oid = to_regclass('storage.objects')"
+        )
+    ).first()
+    if storage_state is not None and storage_state[0]:
         for policy in (
             "dastak_0005_citizen_documents_select_own",
             "dastak_0005_citizen_documents_insert_own",
