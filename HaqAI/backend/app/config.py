@@ -20,17 +20,12 @@ class Settings(BaseSettings):
     # Redis (rate limiting and quotas)
     redis_url: str = "redis://localhost:6379/0"
 
-    # Clerk Authentication
-    clerk_issuer: str = ""
-    clerk_jwks_url: str = ""
-    clerk_audience: str = ""
-    clerk_secret_key: str = ""
-    clerk_webhook_secret: str = ""
-    clerk_jwks_cache_ttl_seconds: int = 3600
+    # Supabase Authentication
+    supabase_jwks_cache_ttl_seconds: int = 600
 
-    # Supabase Storage (Backend only; never expose service-role key to browser)
+    # Supabase Auth and Storage (backend secret key; never expose it to the browser)
     supabase_url: str = ""
-    supabase_service_role_key: str = ""
+    supabase_secret_key: str = ""
     supabase_storage_bucket: str = "citizen-documents"
     supabase_signed_url_ttl_seconds: int = 300
 
@@ -50,6 +45,9 @@ class Settings(BaseSettings):
     openrouter_timeout_seconds: float = 45.0
     openrouter_max_retries: int = 2
 
+    # Tavily research
+    tavily_api_key: str = ""
+
     # Security, Rate Limits & AI Quotas
     rate_limit_requests_per_minute: int = 60
     ai_daily_request_limit: int = 30
@@ -62,12 +60,13 @@ class Settings(BaseSettings):
         return [origin.strip() for origin in self.backend_cors_origins.split(",") if origin.strip()]
 
     @property
-    def resolved_clerk_jwks_url(self) -> str:
-        if self.clerk_jwks_url.strip():
-            return self.clerk_jwks_url.strip()
-        if self.clerk_issuer.strip():
-            return f"{self.clerk_issuer.strip().rstrip('/')}/.well-known/jwks.json"
-        return ""
+    def supabase_auth_issuer(self) -> str:
+        return f"{self.supabase_url.strip().rstrip('/')}/auth/v1" if self.supabase_url.strip() else ""
+
+    @property
+    def supabase_jwks_url(self) -> str:
+        issuer = self.supabase_auth_issuer
+        return f"{issuer}/.well-known/jwks.json" if issuer else ""
 
     @property
     def max_upload_bytes(self) -> int:

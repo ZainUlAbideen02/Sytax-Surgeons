@@ -23,11 +23,11 @@ def readiness(response: Response) -> ReadinessCheckResponse:
     else:
         storage_ok, storage_detail = False, "Not configured"
 
-    clerk_configured = bool(settings.resolved_clerk_jwks_url)
+    supabase_auth_configured = bool(settings.supabase_auth_issuer and settings.supabase_secret_key.strip())
     openrouter_configured = bool(settings.openrouter_api_key.strip())
 
     # Database must be healthy for readiness; if storage is configured it must also be reachable & private.
-    ready = db_ok and (storage_ok if storage_service.is_configured else True)
+    ready = db_ok and supabase_auth_configured and (storage_ok if storage_service.is_configured else True)
     if not ready:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
 
@@ -41,7 +41,7 @@ def readiness(response: Response) -> ReadinessCheckResponse:
                 "configured": storage_service.is_configured,
                 "detail": storage_detail,
             },
-            "clerk": {"ok": clerk_configured, "configured": clerk_configured},
+            "supabase_auth": {"ok": supabase_auth_configured, "configured": supabase_auth_configured},
             "openrouter": {"ok": openrouter_configured, "configured": openrouter_configured},
         },
     )

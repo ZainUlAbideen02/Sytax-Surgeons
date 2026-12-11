@@ -163,7 +163,7 @@ class SupabaseStorageService:
 
     @property
     def is_configured(self) -> bool:
-        return bool(self.settings.supabase_url.strip() and self.settings.supabase_service_role_key.strip())
+        return bool(self.settings.supabase_url.strip() and self.settings.supabase_secret_key.strip())
 
     @property
     def base_url(self) -> str:
@@ -174,7 +174,7 @@ class SupabaseStorageService:
         return self.settings.supabase_storage_bucket.strip() or "citizen-documents"
 
     def _headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
-        key = self.settings.supabase_service_role_key.strip()
+        key = self.settings.supabase_secret_key.strip()
         headers = {
             "Authorization": f"Bearer {key}",
             "apikey": key,
@@ -186,7 +186,7 @@ class SupabaseStorageService:
     def ensure_configured(self) -> None:
         if not self.is_configured:
             raise StorageError(
-                "Supabase Storage is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
+                "Supabase Storage is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY."
             )
 
     def ensure_private_bucket(self) -> None:

@@ -47,11 +47,11 @@ class User(TimestampMixin, Base):
     __tablename__ = "users"
     __table_args__ = (
         Index("ix_users_email", "email", unique=True),
-        Index("ix_users_clerk_user_id", "clerk_user_id", unique=True),
+        Index("ix_users_supabase_user_id", "supabase_user_id", unique=True),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
-    clerk_user_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    supabase_user_id: Mapped[uuid.UUID | None] = mapped_column(UUIDType, nullable=True)
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     role: Mapped[UserRole] = mapped_column(Enum(UserRole), default=UserRole.citizen, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -272,3 +272,7 @@ class AuditEvent(Base):
     resource_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     event_metadata: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# Register opportunity tables on the shared metadata for Alembic and create_all tests.
+from app import opportunity_models as _opportunity_models  # noqa: E402, F401

@@ -21,7 +21,7 @@ class UserRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    clerk_user_id: str | None = None
+    supabase_user_id: uuid.UUID | None = None
     email: EmailStr | None = None
     role: Role
     display_name: str | None = None

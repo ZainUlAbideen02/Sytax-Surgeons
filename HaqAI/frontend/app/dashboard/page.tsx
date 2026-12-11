@@ -1,9 +1,9 @@
 "use client";
 
-import { useAuth, useUser } from "@clerk/nextjs";
+import { useSupabaseAuth } from "@/components/auth/auth-provider";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, Loader2, MapPin, MessageSquare, Trash2, UserCheck } from "lucide-react";
+import { BookmarkCheck, FileText, Loader2, MapPin, MessageSquare, Trash2, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
@@ -23,6 +23,8 @@ import {
   updateProfile,
   updateProfileLocation,
 } from "@/lib/api";
+import { fetchSavedOpportunities, setOpportunitySaved } from "@/lib/opportunities-api";
+import { OpportunityCard } from "@/components/opportunities/opportunity-card";
 
 const profileSchema = z.object({
   display_name: z.string().max(120).optional(),
@@ -33,8 +35,7 @@ const profileSchema = z.object({
 type ProfileFormValues = z.infer<typeof profileSchema>;
 
 function DashboardContent() {
-  const { isLoaded, isSignedIn, getToken } = useAuth();
-  const { user: clerkUser } = useUser();
+  const { isLoaded, isSignedIn, getToken, user } = useSupabaseAuth();
   const queryClient = useQueryClient();
 
   const meQuery = useQuery({
@@ -69,6 +70,16 @@ function DashboardContent() {
       const token = await getToken();
       if (!token) throw new Error("Missing session token");
       return fetchConversations(token);
+    },
+  });
+
+  const savedOpportunitiesQuery = useQuery({
+    queryKey: ["opportunities", "saved"],
+    enabled: Boolean(isLoaded && isSignedIn),
+    queryFn: async () => {
+      const token = await getToken();
+      if (!token) throw new Error("Missing session token");
+      return fetchSavedOpportunities(token);
     },
   });
 
@@ -120,6 +131,15 @@ function DashboardContent() {
     },
   });
 
+  const unsaveOpportunityMutation = useMutation({
+    mutationFn: async (opportunityId: string) => {
+      const token = await getToken();
+      if (!token) throw new Error("Missing session token");
+      return setOpportunitySaved(token, opportunityId, false);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["opportunities", "saved"] }),
+  });
+
   if (!isLoaded) {
     return (
       <main className="container py-16">
@@ -137,7 +157,7 @@ function DashboardContent() {
           <CardHeader>
             <CardTitle>Sign in required</CardTitle>
             <CardDescription>
-              Please sign in with your Clerk account to access your Dastak dashboard.
+              Please sign in with your Supabase account to access your Dastak dashboard.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex gap-3">
@@ -159,7 +179,7 @@ function DashboardContent() {
         <div>
           <div className="eyebrow">Your Dastak</div>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#102a43] md:text-4xl">
-            Welcome, {meQuery.data?.display_name || clerkUser?.firstName || "Citizen"}
+            Welcome, {meQuery.data?.display_name || (typeof user?.user_metadata?.display_name === "string" ? user.user_metadata.display_name : null) || "Citizen"}
           </h1>
           <p className="mt-1 text-sm text-[#52606d]">
             Manage your language, region, uploaded documents, and Ask Dastak history.
@@ -168,6 +188,9 @@ function DashboardContent() {
         <Button asChild size="lg">
           <Link href="/ask-dastak">Open Ask Dastak</Link>
         </Button>
+        {(meQuery.data?.role === "admin" || meQuery.data?.role === "super_admin") && (
+          <Button asChild variant="secondary" size="lg"><Link href="/admin/opportunities">Review opportunities</Link></Button>
+        )}
       </div>
 
       {meQuery.isError && (
@@ -186,7 +209,7 @@ function DashboardContent() {
               {meQuery.data?.role && <Badge variant="secondary">{meQuery.data.role}</Badge>}
             </div>
             <CardDescription>
-              Saved directly in PostgreSQL and synced with Clerk.
+              Saved directly in PostgreSQL and linked to your Supabase account.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -330,22 +353,42 @@ function DashboardContent() {
           </CardContent>
         </Card>
       </div>
+
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <div className="eyebrow">Your shortlist</div>
+            <h2 className="mb-0 mt-1 flex items-center gap-2 text-2xl font-bold text-[#102a43]"><BookmarkCheck className="h-5 w-5 text-[#0f766e]" />Saved opportunities</h2>
+          </div>
+          <Button asChild variant="secondary" size="sm"><Link href="/discover">Discover more</Link></Button>
+        </div>
+        {savedOpportunitiesQuery.isError && <Alert variant="destructive">Unable to load saved opportunities: {(savedOpportunitiesQuery.error as Error).message}</Alert>}
+        {unsaveOpportunityMutation.isError && <Alert variant="destructive">Unable to remove this saved opportunity: {(unsaveOpportunityMutation.error as Error).message}</Alert>}
+        {savedOpportunitiesQuery.isLoading ? (
+          <p className="text-sm text-[#52606d]">Loading saved opportunities…</p>
+        ) : (savedOpportunitiesQuery.data?.items.length ?? 0) === 0 ? (
+          <Card className="border-dashed bg-white/80">
+            <CardContent className="p-5 text-sm text-[#52606d]">No saved opportunities yet. Browse the verified directory and save listings you want to revisit.</CardContent>
+          </Card>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {savedOpportunitiesQuery.data?.items.map((opportunity) => (
+              <OpportunityCard
+                key={opportunity.id}
+                opportunity={opportunity}
+                isSaved
+                showSave
+                savePending={unsaveOpportunityMutation.isPending && unsaveOpportunityMutation.variables === opportunity.id}
+                onToggleSave={(item) => unsaveOpportunityMutation.mutate(item.id)}
+              />
+            ))}
+          </div>
+        )}
+      </section>
     </main>
   );
 }
 
 export default function DashboardPage() {
-  const clerkEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim());
-  if (!clerkEnabled) {
-    return (
-      <main className="container py-16">
-        <Alert variant="warning">
-          Clerk authentication is not configured. Set{" "}
-          <code>NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY</code> and <code>CLERK_SECRET_KEY</code> to
-          enable the protected Dashboard.
-        </Alert>
-      </main>
-    );
-  }
   return <DashboardContent />;
 }

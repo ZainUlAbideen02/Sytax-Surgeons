@@ -23,15 +23,15 @@ def test_real_supabase_postgres_connectivity() -> None:
 @pytest.mark.integration
 def test_real_supabase_private_storage_roundtrip() -> None:
     supabase_url = os.getenv("SUPABASE_URL", "").strip()
-    service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
-    if not supabase_url or not service_key or "example.supabase.co" in supabase_url:
-        pytest.skip("Real SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not configured.")
+    secret_key = os.getenv("SUPABASE_SECRET_KEY", "").strip()
+    if not supabase_url or not secret_key or "example.supabase.co" in supabase_url:
+        pytest.skip("Real SUPABASE_URL and SUPABASE_SECRET_KEY are not configured.")
 
     import uuid
 
     cfg = Settings(
         supabase_url=supabase_url,
-        supabase_service_role_key=service_key,
+        supabase_secret_key=secret_key,
         supabase_storage_bucket=os.getenv("SUPABASE_STORAGE_BUCKET", "citizen-documents"),
     )
     storage = SupabaseStorageService(cfg)

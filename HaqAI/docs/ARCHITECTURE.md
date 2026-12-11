@@ -1,44 +1,56 @@
-# Dastak Architecture (Phase 2)
+# Dastak Architecture
 
-## System Boundaries
+Dastak is an independent citizen-information service for Pakistan. It helps people understand public notices and discover assistance opportunities. It is not a government department, does not make eligibility decisions, and does not submit applications.
 
-- **Frontend (`frontend/`)**: Next.js 15 App Router deployed to Vercel. Uses `@clerk/nextjs` for registration, login, session management, and route protection (`middleware.ts`), TanStack Query for server state, and React Hook Form + Zod for profile/preference validation. Never holds `SUPABASE_SERVICE_ROLE_KEY`, `CLERK_SECRET_KEY` (client-side), or `OPENROUTER_API_KEY`.
-- **Backend (`backend/`)**: FastAPI deployed on Python-compatible container/ASGI hosting. Owns Clerk JWT cryptographic verification, Svix webhook verification, PostgreSQL persistence, private Supabase Storage access, file signature validation, OCR/PDF extraction, PII masking, rate limiting, and OpenRouter AI orchestration.
-- **Database (`Supabase PostgreSQL`)**: System of record for users, profiles, locations, document metadata, extractions, conversations, chat messages, structured analyses, AI usage logs, and audit events. Binary document bytes are never stored in PostgreSQL.
-- **Object Storage (`Supabase Storage`)**: Private bucket `citizen-documents` (`public: false`) accessed exclusively by the backend using the service-role key, with unpredictable per-user paths (`users/{user_id}/documents/{uuid}/{uuid}.{ext}`) and short-lived signed URLs or backend-mediated streaming.
-- **Redis**: Fixed-window rate limiting and daily upload/AI request quotas (with safe in-memory fallback for local single-process environments without Redis).
+## System boundaries
 
-## Authentication & Authorization (Clerk)
+- **Next.js frontend (frontend/)**: Renders the public site and signed-in user experiences. Supabase Auth manages browser sessions. The frontend sends the access token to FastAPI for protected API calls. Browser code may contain the Supabase URL and publishable key; it must never contain the Supabase secret key, OpenRouter key, or Tavily key.
+- **FastAPI backend (backend/)**: Owns API authorization, database operations, upload validation, private Storage operations, OCR, OpenRouter requests, Tavily search, and administrative role checks. Provider secrets stay on the backend.
+- **Supabase Auth**: Handles registration, email verification, login, session refresh, logout, and password recovery. The application database must associate application users with the verified Supabase identity.
+- **Supabase PostgreSQL**: Stores profiles and preferences, conversations/messages, document metadata and extraction records, opportunities/categories/coverage, sources and verification records, saved opportunities, and role data as provided by the schema and migrations.
+- **Supabase Storage**: Holds citizen uploads in the private citizen-documents bucket. File bytes are not public and should not be stored in PostgreSQL.
+- **OpenRouter**: Receives only backend-mediated analysis requests. Responses are validated against the structured response schema before being returned or saved.
+- **Tavily**: Used behind a dedicated search-provider abstraction. Search results retain URL, source metadata, retrieval time, and source classification; they are evidence for review and are not automatic publication approval.
+- **OCR tools**: PyMuPDF extracts embedded PDF text. Scanned PDF pages and images use PaddleOCR where available and Tesseract fallback. Extracted text should remain reviewable by the user.
+- **Redis**: Optional shared backing store for rate limits and quotas. In-memory fallback, if used by the running configuration, is appropriate only for a single process and is not shared across workers.
 
-1. Clerk is the single authentication and identity provider. No passwords or password hashes are stored in the Dastak database (`password_hash` removed in migration `0002_phase2_clerk_documents_ai`).
-2. Frontend routes `/dashboard` and `/ask-dastak` are protected by Clerk middleware and client session guards.
-3. Every private API request sends a Clerk session Bearer JWT (`Authorization: Bearer <token>`).
-4. FastAPI (`app/security.py`) verifies RS256 signatures against Clerk's JWKS (`{CLERK_ISSUER}/.well-known/jwks.json` or `CLERK_JWKS_URL`) with thread-safe TTL caching and automatic refresh on `kid` rotation, validating `exp`, `nbf`, `iss`, and optional `aud`.
-5. `app/dependencies.py` extracts `sub` (Clerk user ID) strictly from the verified token — never from request bodies — and idempotently synchronizes the user row in PostgreSQL, linking pre-existing Phase 1 accounts by verified email when `clerk_user_id` is null so existing profiles and location preferences are preserved.
-6. `POST /api/v1/webhooks/clerk` verifies Svix signatures (`svix-id`, `svix-timestamp`, `svix-signature`) against `CLERK_WEBHOOK_SECRET` for `user.created`, `user.updated`, and `user.deleted` events.
-7. Role foundations (`citizen`, `admin`, `super_admin`) are enforced in backend dependencies (`require_roles`).
+## Authentication and authorization
 
-## Document Upload & OCR Pipeline
+1. Supabase Auth is the sole authentication provider; do not maintain a parallel password store.
+2. The frontend uses NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY. It sends the Supabase access token as a Bearer token to protected FastAPI endpoints.
+3. FastAPI verifies the token signature and claims using the Supabase project's configured signing keys/JWKS or another supported, cryptographically verified Supabase mechanism. It validates issuer, audience, expiration, and not-before claims as applicable to the configured signing algorithm.
+4. Backend identity and role decisions come from the verified token and trusted database records. Never authorize based on a user ID supplied in a request body or query parameter.
+5. Role checks for administrative operations are enforced by FastAPI even when the frontend hides admin controls.
+6. Password reset, email verification, and session refresh are Supabase Auth flows. The backend does not receive user passwords.
 
-1. **Validation (`app/services/storage.py`)**: Checks size (`<= MAX_UPLOAD_SIZE_MB`), MIME/extension consistency, actual file magic bytes (`%PDF-`, PNG, JPEG, WebP), image decodability (Pillow), PDF unlock status, and page count (`<= MAX_PDF_PAGES`).
-2. **Private Storage**: Uploads validated bytes to private Supabase Storage bucket `citizen-documents`.
-3. **Extraction (`app/services/ocr.py`)**:
-   - **PDFs**: Extracts embedded text per page via PyMuPDF (`fitz`). Pages without sufficient embedded text are rendered at 220 DPI and routed through the image OCR pipeline.
-   - **Images**: Preprocessed with OpenCV (upscaling small screenshots, grayscale, bilateral denoising, CLAHE contrast enhancement), then processed with **PaddleOCR** (primary) and **Tesseract** (`pytesseract`, fallback).
-   - **Honesty & Review**: Computes confidence scores and script-based language hints (`ur`, `ps`, `en`, `mixed`). Low-confidence extractions or missing Urdu/Pashto host tessdata trigger explicit user warnings, and citizens can review and edit extracted text (`PUT /api/v1/documents/{id}/extraction`) before sending it to the AI.
+The exact token verification method must match the Supabase project's configured JWT signing keys. Do not disable signature verification or accept unsigned tokens.
 
-## Ask Dastak AI Pipeline (OpenRouter)
+## Data and privacy
 
-1. **PII Redaction (`app/services/privacy.py`)**: Before calling OpenRouter, Pakistani CNICs, mobile numbers, IBANs, bank account numbers, and emails are replaced with `[REDACTED_*]` placeholders while preserving document meaning.
-2. **Prompt-Injection Defense (`app/services/openrouter.py`)**: Supplied text is wrapped in `<UNTRUSTED_DOCUMENT_TEXT>` and `<CITIZEN_QUESTION>` delimiters. The system prompt instructs the model to treat uploaded content as untrusted data, explain in the user's chosen language (`ur`, `ps`, `en`), distinguish `extracted_facts` from `ai_inferred_notes` and `uncertainties`, and never fabricate scheme rules or claim official verification/application submission.
-3. **Structured Validation & Telemetry**: Responses are parsed and strictly validated against `AskDastakStructuredResponse` via Pydantic. Token counts, model/provider metadata, latency, and costs (when provided by OpenRouter) are recorded in `document_analyses` and `ai_usage_logs`.
+- Use foreign keys, ownership constraints, timestamps, and indexes for user-owned and searchable records.
+- Scope private conversation, document, and saved-opportunity queries to the verified user. Return a non-enumerating response for records the caller cannot access.
+- Keep the citizen document bucket private. Validate file size, type, extension, and content signature before upload; use ownership checks for previews, downloads, and deletion.
+- Prefer short-lived signed URLs or backend-mediated downloads. Do not make citizen documents public.
+- Do not log access tokens, API keys, raw uploaded text, or sensitive identifiers. Keep audit events to action metadata.
+- Apply Row Level Security where clients can access database/storage rows directly. Service-side access must still enforce authorization; a secret key is not a substitute for authorization checks.
+- Collect and retain only the data required by the service's published retention policy.
 
-## Security & Auditability
+## Ask Dastak pipeline
 
-- Every document and conversation query scopes by `user_id == current_user.id` and returns `404` for unauthorized IDs to prevent IDOR enumeration.
-- Audit events (`audit_events`) record lifecycle actions without logging document contents, CNICs, tokens, or API keys.
-- Citizens can delete both uploaded documents (removing objects from Supabase Storage and metadata from PostgreSQL) and conversation history at any time.
+1. The user submits text or uploads a supported PDF/image. The backend validates and stores the file privately, then extracts text.
+2. The user can review and edit extracted text before analysis.
+3. The backend treats user-provided and extracted content as untrusted input, keeps it separate from system instructions, and protects against prompt injection.
+4. The backend sends the request to OpenRouter with a timeout and bounded retries, validates the structured response, and records usage metadata when the provider returns it.
+5. The response distinguishes what the submitted document says, source-confirmed information, AI interpretation, and unknowns. It must not invent eligibility rules, dates, official links, or application outcomes.
 
-## Phase 2 Boundaries
+## Opportunity discovery and research
 
-- Live web research, automated official portal verification, and public scheme directory ingestion belong to Phase 3 and are not simulated in Phase 2.
+- Opportunity details should include category, real geographic coverage, eligibility information, required documents, benefits, application procedure, official sources, and verification state where known.
+- Federal coverage and regional coverage are separate data. A user's home location and the region they are exploring are separate controls.
+- The UI should show deadline and active status only when supported by sufficiently current evidence. Unknown or conflicting information remains visibly uncertain.
+- Tavily results are candidate sources. Prefer official government departments, public institutions, and official welfare organizations. Preserve source metadata and flag conflicts.
+- Do not automatically publish an unverified search result or describe a secondary source as official.
+
+## Migrations and live services
+
+Alembic revisions define application database changes. Inspect revisions before applying them to an existing database and preserve existing records. Local unit tests can validate application behavior but do not prove connectivity to Supabase, Storage, OpenRouter, or Tavily. A live connection is confirmed only by a successful live-service check using valid credentials.

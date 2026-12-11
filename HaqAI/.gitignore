@@ -9,3 +9,7 @@ node_modules/
 coverage/
 dist/
 *.log
+.env.*
+!.env.example
+frontend/.env.local
+backend/.env

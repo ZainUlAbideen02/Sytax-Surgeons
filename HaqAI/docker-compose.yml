@@ -3,12 +3,14 @@ services:
     build:
       context: ./frontend
       dockerfile: ../infrastructure/frontend.Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-https://djmprrlvlmlireqleewl.supabase.co}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
     environment:
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-https://djmprrlvlmlireqleewl.supabase.co}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
-      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:-}
-      NEXT_PUBLIC_CLERK_SIGN_IN_URL: /login
-      NEXT_PUBLIC_CLERK_SIGN_UP_URL: /register
     ports:
       - "3000:3000"
     depends_on:
@@ -26,18 +28,18 @@ services:
       BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-http://localhost:3000}
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://dastak:dastak@postgres:5432/dastak}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-      CLERK_ISSUER: ${CLERK_ISSUER:-}
-      CLERK_JWKS_URL: ${CLERK_JWKS_URL:-}
-      CLERK_AUDIENCE: ${CLERK_AUDIENCE:-}
-      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:-}
-      CLERK_WEBHOOK_SECRET: ${CLERK_WEBHOOK_SECRET:-}
-      SUPABASE_URL: ${SUPABASE_URL:-}
-      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      SUPABASE_URL: ${SUPABASE_URL:-https://djmprrlvlmlireqleewl.supabase.co}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
       SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-citizen-documents}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openai/gpt-4o-mini}
       OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
-      OPENROUTER_APP_NAME: ${OPENROUTER_APP_NAME:-Dastak}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-10}
+      MAX_PDF_PAGES: ${MAX_PDF_PAGES:-15}
+      OCR_PRIMARY_ENGINE: ${OCR_PRIMARY_ENGINE:-paddleocr}
+      OCR_LOW_CONFIDENCE_THRESHOLD: ${OCR_LOW_CONFIDENCE_THRESHOLD:-0.60}
+      TESSERACT_CMD: ${TESSERACT_CMD:-}
     ports:
       - "8000:8000"
     depends_on:

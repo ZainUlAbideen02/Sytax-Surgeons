@@ -1,107 +1,121 @@
 # Dastak
 
-Dastak is a Pakistan-first, citizen-focused platform for understanding public assistance notices, SMS messages, scholarships, subsidies, and government opportunities. It is an independent information platform and does not represent a government department.
+Dastak is an independent, Pakistan-first citizen assistance platform. It helps people understand public announcements and messages, find assistance opportunities, and keep track of useful information. It is not a government department and does not submit applications on a user's behalf.
 
-Phase 2 implements real Clerk authentication, Supabase PostgreSQL persistence, private citizen document storage in Supabase Storage, a real PDF/OCR extraction pipeline (PyMuPDF, OpenCV, PaddleOCR, Tesseract fallback), and the OpenRouter-powered **Ask Dastak** assistant with structured explanations.
+## What the platform is for
 
-Live internet research and automated official source verification belong to Phase 3 and are intentionally not simulated in Phase 2.
+- **Ask Dastak:** Explain pasted announcements, SMS messages, and uploaded images or PDFs. OCR text can be reviewed and edited before analysis.
+- **Discover schemes:** Search opportunities by category and region, with source and verification information shown where available.
+- **Personal workspace:** Keep conversations, document analyses, profile preferences, and saved opportunities associated with the signed-in account.
+- **Verification workflow:** Give authorized administrators a place to review opportunity details and sources before publishing them.
+
+Information may be incomplete or out of date. Dastak must identify unknowns and distinguish document text, source-confirmed facts, secondary information, and AI interpretation. A scheme should not be described as open or officially verified without supporting evidence.
 
 ## Architecture
 
-- `frontend/` — Next.js 15, TypeScript, Tailwind CSS, shadcn/ui components, Clerk SDK (`@clerk/nextjs`), TanStack Query, React Hook Form, Zod.
-- `backend/` — FastAPI, SQLAlchemy, Alembic, PyJWT (Clerk JWKS verification), Svix (Clerk webhook verification), PyMuPDF + OpenCV + PaddleOCR/Tesseract OCR, HTTPX OpenRouter & Supabase Storage clients.
-- `infrastructure/` — Dockerfiles for the frontend and FastAPI/OCR backend.
-- `docs/` — [Architecture](docs/ARCHITECTURE.md) and [Deployment Guide](docs/DEPLOYMENT.md).
+- **frontend/** — Next.js App Router, TypeScript, Tailwind CSS, Supabase Auth client, and the browser-facing API client.
+- **backend/** — FastAPI, Pydantic, SQLAlchemy, and Alembic. It owns protected APIs, authorization, database access, private file operations, OCR, AI requests, and research-provider calls.
+- **Supabase** — Authentication, PostgreSQL, and private Storage. The frontend uses only the publishable key. The Supabase secret key is backend-only.
+- **AI and research providers** — OpenRouter is called from FastAPI for structured explanations. Tavily is called through the backend search-provider boundary; retrieved pages remain attributed to their source.
+- **Document processing** — PyMuPDF extracts PDF text; PaddleOCR is the primary image/scanned-page engine where available, with Tesseract as fallback.
+- **Redis** — Shared rate-limit and quota state when configured.
+- **infrastructure/** — Container build files. **docs/** — [architecture](docs/ARCHITECTURE.md) and [deployment](docs/DEPLOYMENT.md) notes.
 
-## Prerequisites
+## Requirements
 
-- Node.js 20+
-- Python 3.11 or 3.12
-- Tesseract OCR binary (optional locally if PaddleOCR is installed, recommended as fallback; included automatically in `infrastructure/backend.Dockerfile` with `eng`, `urd`, and `pus` language packs)
-- Clerk account (Publishable Key, Secret Key, Issuer/JWKS URL, Webhook Signing Secret)
-- Supabase project (PostgreSQL connection string, Project URL, Service-Role Key, private bucket `citizen-documents`)
-- OpenRouter API key
+- Node.js 20 or newer.
+- Python 3.11 or 3.12.
+- Tesseract installed locally for OCR fallback (the backend container includes English, Urdu, and Pashto language packs).
+- A Supabase project and credentials for the services you intend to exercise.
+- OpenRouter credentials for live AI analysis.
+- Tavily credentials for live web research.
 
-## Environment setup
+The repository's .env.example includes the configured Supabase project URL, but credential fields are intentionally blank. No live service connection is implied by the example configuration.
 
-1. Copy `.env.example` to `.env` in the repository root (and/or `backend/.env` and `frontend/.env.local`).
-2. Fill in your Clerk, Supabase, and OpenRouter credentials. Never commit `.env` or expose `SUPABASE_SERVICE_ROLE_KEY`, `CLERK_SECRET_KEY`, or `OPENROUTER_API_KEY` to browser code.
+## Local setup
 
-## Run locally
+Keep backend secrets out of frontend/.env.local.
+
+1. Copy .env.example to a root .env for Docker Compose, if using Compose. Fill in only the credentials you have.
+2. Create frontend/.env.local with only:
+   - NEXT_PUBLIC_SUPABASE_URL
+   - NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+   - NEXT_PUBLIC_API_URL
+3. Put backend-only settings in backend/.env or export them in the backend shell. In particular, never put SUPABASE_SECRET_KEY, OPENROUTER_API_KEY, or TAVILY_API_KEY in a NEXT_PUBLIC_ variable or the frontend env file.
+4. Configure the private citizen-documents Storage bucket and the database as described in the [deployment guide](docs/DEPLOYMENT.md).
+
+The .env.example values for API keys and DATABASE_URL are blank because they must come from your own dashboards. Do not invent or commit them.
 
 ### Backend
 
-```bash
+~~~powershell
 cd backend
 python -m venv .venv
-# Windows: .venv\Scripts\activate
-# macOS/Linux: source .venv/bin/activate
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 alembic upgrade head
 uvicorn app.main:app --reload --port 8000
-```
+~~~
 
 ### Frontend
 
-```bash
+~~~powershell
 cd frontend
 npm install
 npm run dev
-```
+~~~
 
-Open `http://localhost:3000` for the web app and `http://localhost:8000/docs` for the FastAPI OpenAPI documentation.
+Open http://localhost:3000 for the web app and http://localhost:8000/docs for FastAPI's OpenAPI page.
 
-## API endpoints (v1)
+### Docker Compose
 
-### Health & Authentication
-- `GET /api/v1/health` — Liveness check
-- `GET /api/v1/health/ready` — Readiness check (PostgreSQL, Supabase Storage, Clerk, OpenRouter config)
-- `GET /api/v1/auth/me` — Current authenticated Clerk user profile (synced to PostgreSQL)
-- `POST /api/v1/webhooks/clerk` — Svix-verified Clerk user lifecycle webhook (`user.created`, `user.updated`, `user.deleted`)
+Compose includes a local PostgreSQL database and Redis for development. Its default database URL uses that local PostgreSQL container. Set DATABASE_URL in the root .env to use the configured Supabase database instead. The application still needs valid Supabase Auth and Storage configuration for those features; local Postgres does not replace Supabase Auth or Storage.
 
-### Profile & Locations
-- `GET /api/v1/profile` — Authenticated user profile
-- `PUT /api/v1/profile` — Update display name and preferred language (`ur`, `ps`, `en`)
-- `GET /api/v1/locations` — Pakistan location hierarchy
-- `PUT /api/v1/profile/location` — Update home region preference
+~~~powershell
+docker compose up --build
+~~~
 
-### Documents & OCR
-- `POST /api/v1/documents/upload` — Validate file signature/size, store privately in Supabase Storage (`citizen-documents`), and extract text
-- `GET /api/v1/documents` — List authenticated user's documents
-- `GET /api/v1/documents/{document_id}` — Document metadata (owner-isolated)
-- `GET /api/v1/documents/{document_id}/content` — Backend-mediated private document preview/download
-- `GET /api/v1/documents/{document_id}/download-url` — Short-lived signed URL for private storage
-- `GET /api/v1/documents/{document_id}/extraction` — Latest OCR/PDF extraction result
-- `PUT /api/v1/documents/{document_id}/extraction` — Save user-reviewed/edited extracted text
-- `DELETE /api/v1/documents/{document_id}` — Delete document from Supabase Storage and PostgreSQL
-
-### Ask Dastak Assistant
-- `POST /api/v1/assistant/chat` — Mask sensitive PII, send inquiry/document text to OpenRouter, validate structured JSON response, persist conversation and AI usage log
-- `GET /api/v1/assistant/conversations` — List user's conversations
-- `GET /api/v1/assistant/conversations/{conversation_id}` — Conversation message history with structured analyses
-- `DELETE /api/v1/assistant/conversations/{conversation_id}` — Delete conversation
+For production frontend builds, provide the public Supabase URL, publishable key, and API URL at image build time as required by Next.js. Never pass backend secrets to the frontend build.
 
 ## Database migrations
 
-```bash
-cd backend
+Review the pending Alembic revisions and target database before applying schema changes. Then, from backend/, apply migrations with:
+
+~~~powershell
 alembic upgrade head
-```
+~~~
 
-## Tests & verification
+A successful local SQLite or unit-test migration does not prove that the configured Supabase PostgreSQL database was reached. Do not run migrations against a production database until the target and migration effects have been reviewed.
 
-Backend unit tests (and optional live-service integration tests when credentials are configured):
+## Tests and checks
 
-```bash
+Run backend tests that do not require live external services:
+
+~~~powershell
 cd backend
-pytest -v
-```
+pytest -m "not integration" -v
+~~~
 
-Frontend typecheck, lint, and production build:
+Live-service probes are separately marked and may skip when credentials are missing:
 
-```bash
+~~~powershell
+cd backend
+pytest -m integration -v
+~~~
+
+A skipped integration test is not a successful connection check. Report a live service as verified only after its probe actually runs and passes against that service.
+
+Frontend checks:
+
+~~~powershell
 cd frontend
 npm run typecheck
 npm run lint
 npm run build
-```
+~~~
+
+These commands check the local code and build. They do not confirm that Supabase, OpenRouter, Tavily, or private Storage is configured correctly.
+
+## Configuration and deployment
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for Supabase Auth redirects, database/storage setup, server-only secrets, and deployment checks. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for system boundaries and trust rules.

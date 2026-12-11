@@ -1,16 +1,16 @@
 "use client";
 
-import { useAuth } from "@clerk/nextjs";
+import { useSupabaseAuth } from "@/components/auth/auth-provider";
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AskDastakWorkspace } from "@/components/ask-dastak/ask-dastak-workspace";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { isSupabaseConfigured } from "@/lib/supabase";
 
 function ProtectedAskDastak() {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn } = useSupabaseAuth();
 
   if (!isLoaded) {
     return (
@@ -27,10 +27,11 @@ function ProtectedAskDastak() {
       <main className="container py-16">
         <Card className="mx-auto max-w-lg">
           <CardHeader>
-            <CardTitle>Sign in to use Ask Dastak</CardTitle>
+            <CardTitle>{isSupabaseConfigured ? "Sign in to use Ask Dastak" : "Authentication setup required"}</CardTitle>
             <CardDescription>
-              Your uploaded documents and conversation history are isolated to your verified
-              account.
+              {isSupabaseConfigured
+                ? "Your uploaded documents and conversation history are isolated to your verified account."
+                : "Add the Supabase URL and publishable key to enable protected document and conversation access."}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex gap-3">
@@ -58,17 +59,5 @@ function ProtectedAskDastak() {
 }
 
 export default function AskDastakPage() {
-  const clerkEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim());
-  if (!clerkEnabled) {
-    return (
-      <main className="container py-16">
-        <Alert variant="warning">
-          Clerk authentication is not configured. Set{" "}
-          <code>NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY</code> and <code>CLERK_SECRET_KEY</code> to
-          enable Ask Dastak.
-        </Alert>
-      </main>
-    );
-  }
   return <ProtectedAskDastak />;
 }

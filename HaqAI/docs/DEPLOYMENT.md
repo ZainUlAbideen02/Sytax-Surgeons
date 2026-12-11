@@ -1,103 +1,113 @@
-# Dastak Phase 2 Deployment Guide
+# Dastak Deployment Guide
 
-Dastak uses a split production topology:
-- **Frontend (`frontend/`)** → Vercel (Next.js 15)
-- **Database & Private File Storage** → Supabase (PostgreSQL + `citizen-documents` Storage bucket)
-- **Backend (`backend/`)** → Dedicated Python ASGI hosting (Render, Railway, Fly.io, Cloud Run, or Docker VM)
+Dastak uses a web frontend, a FastAPI backend, and Supabase for authentication, PostgreSQL, and private file storage. Deploy the OCR backend to a Python container or other persistent ASGI host; do not put OCR processing into a frontend serverless function.
 
-Do **not** deploy the Python FastAPI + OCR backend inside Vercel serverless functions; PyMuPDF, OpenCV, PaddleOCR, and Tesseract require native system libraries and stateful/container execution.
+This guide describes configuration. It does not mean that any external service has been connected or tested. Use credentials from your own provider dashboards and verify each live service separately.
 
----
+## 1. Configure Supabase
 
-## 1. Clerk Configuration
+The configured project URL is:
 
-1. Create a Clerk application at https://dashboard.clerk.com.
-2. Enable email and/or phone sign-up methods appropriate for Pakistan citizens.
-3. Configure paths/redirects in Clerk Dashboard:
-   - Sign-in URL: `/login`
-   - Sign-up URL: `/register`
-   - Fallback redirect after sign-in / sign-up: `/ask-dastak`
-   - Allowed redirect URLs: your production Vercel domain (e.g., `https://dastak.example.com/*`), never `localhost` in production.
-4. Collect credentials from **API Keys**:
-   - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (`pk_live_...` in production)
-   - `CLERK_SECRET_KEY` (`sk_live_...` in production)
-   - `CLERK_ISSUER` (your Clerk Frontend API / Issuer URL, e.g., `https://clerk.your-domain.com`)
-5. Create a Clerk Webhook endpoint in **Webhooks**:
-   - Endpoint URL: `https://<your-backend-domain>/api/v1/webhooks/clerk`
-   - Subscribe to events: `user.created`, `user.updated`, `user.deleted`
-   - Copy the Signing Secret (`whsec_...`) to `CLERK_WEBHOOK_SECRET`.
+~~~text
+https://djmprrlvlmlireqleewl.supabase.co
+~~~
 
----
+Set that URL as both NEXT_PUBLIC_SUPABASE_URL and backend SUPABASE_URL.
 
-## 2. Supabase Configuration
+### Authentication
 
-1. Create a Supabase project.
-2. **Database Connection**:
-   - Copy the PostgreSQL connection string from **Project Settings → Connect**.
-   - Use SQLAlchemy psycopg3 driver prefix: `postgresql+psycopg://...`
-   - **Recommended pooling**:
-     - For standard long-running ASGI containers with moderate concurrency: use Session Pooler (`:5432`) with `DB_USE_NULL_POOL=false`, `DB_POOL_SIZE=5`, `DB_MAX_OVERFLOW=10`.
-     - For Transaction Pooler / PgBouncer (`:6543`): set `DB_USE_NULL_POOL=true` (also auto-enabled when `:6543/` is in `DATABASE_URL`).
-3. **Run Migrations**:
-   ```bash
+1. In the Supabase Dashboard, enable the authentication methods you intend to support (for example, email/password).
+2. Configure the site's production URL and allowed redirect URLs for the deployed frontend. Include local development URLs only for development.
+3. Configure email confirmation and password recovery redirect behavior for the application routes.
+4. Obtain the project's publishable key for NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.
+5. Obtain a server-side secret key for SUPABASE_SECRET_KEY. Keep it in the backend's secret store only. Never prefix it with NEXT_PUBLIC_ or include it in frontend build/runtime environment.
+
+The backend must validate Supabase access tokens cryptographically using the project's configured signing keys and expected claims. Do not rely on the frontend's session state as API authorization.
+
+### PostgreSQL
+
+1. Obtain the database connection string from the Supabase Dashboard. Supply it as DATABASE_URL; use the SQLAlchemy psycopg driver form expected by the backend (typically postgresql+psycopg://...).
+2. Select a connection mode suitable for the backend host. Follow Supabase's current guidance for direct, session-pooler, or transaction-pooler connections and configure SQLAlchemy pooling accordingly.
+3. Review all pending Alembic revisions and confirm the target database before applying them:
+   ~~~powershell
    cd backend
-   DATABASE_URL="postgresql+psycopg://..." alembic upgrade head
-   ```
-   Verify `0001_phase1_foundation` (locations seed) and `0002_phase2_clerk_documents_ai` are applied.
-4. **Private Storage Bucket**:
-   - In **Storage**, create a bucket named `citizen-documents` with **Public bucket = OFF** (private).
-   - Ensure no anonymous or public `SELECT` RLS policy exists on `storage.objects` for `citizen-documents`.
-   - Copy `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` into **backend environment variables only**. Never expose `SUPABASE_SERVICE_ROLE_KEY` to Vercel/browser variables.
+   alembic upgrade head
+   ~~~
+4. Confirm the migration completed against the intended Supabase database. A local SQLite migration or unit test is not a live Supabase check.
 
----
+Do not overwrite or reset an existing database to install the application.
 
-## 3. FastAPI Backend Deployment
+### Private Storage
 
-Deploy `backend/` using `infrastructure/backend.Dockerfile` (which installs `tesseract-ocr`, `tesseract-ocr-eng`, `tesseract-ocr-urd`, `tesseract-ocr-pus`, and Python dependencies).
+1. Create the citizen-documents bucket and leave **public access disabled**.
+2. Allow only the intended server-side access policies. Do not add anonymous public read access.
+3. Configure SUPABASE_STORAGE_BUCKET=citizen-documents and the backend-only SUPABASE_SECRET_KEY.
+4. Verify a real upload, private download, and deletion only against a controlled test object. Do not use a citizen's actual document for smoke tests.
 
-### Production Startup Command
-```bash
-alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers
-```
+## 2. Configure backend services
 
-### Required Backend Environment Variables
-- `APP_ENV=production`
-- `FRONTEND_URL=https://<your-vercel-domain>`
-- `BACKEND_URL=https://<your-backend-domain>`
-- `BACKEND_CORS_ORIGINS=https://<your-vercel-domain>`
-- `DATABASE_URL=postgresql+psycopg://...`
-- `REDIS_URL=redis://...` (managed Redis e.g. Upstash/Redis Cloud for multi-worker rate limiting)
-- `CLERK_ISSUER=https://...`
-- `CLERK_SECRET_KEY=sk_live_...`
-- `CLERK_WEBHOOK_SECRET=whsec_...`
-- `SUPABASE_URL=https://<project-ref>.supabase.co`
-- `SUPABASE_SERVICE_ROLE_KEY=<service-role-key>`
-- `SUPABASE_STORAGE_BUCKET=citizen-documents`
-- `OPENROUTER_API_KEY=sk-or-v1-...`
-- `OPENROUTER_MODEL=openai/gpt-4o-mini` (or your chosen OpenRouter model)
-- `OPENROUTER_BASE_URL=https://openrouter.ai/api/v1`
-- `OPENROUTER_APP_NAME=Dastak`
+Set these values in the backend host's secret/configuration store:
 
-### Health & Readiness Checks
-- Liveness probe: `GET /api/v1/health` → `200 OK`
-- Readiness probe: `GET /api/v1/health/ready` → `200 OK` when PostgreSQL and private Supabase Storage bucket checks pass (`503` if degraded).
+| Variable | Purpose |
+| --- | --- |
+| SUPABASE_URL | Supabase project URL |
+| SUPABASE_SECRET_KEY | Server-side Supabase API key; never send to the browser |
+| DATABASE_URL | PostgreSQL connection string |
+| SUPABASE_STORAGE_BUCKET | Private bucket name, normally citizen-documents |
+| OPENROUTER_API_KEY | Backend-only key for AI explanations |
+| OPENROUTER_BASE_URL | OpenRouter API base URL |
+| OPENROUTER_MODEL | Configured model slug |
+| TAVILY_API_KEY | Backend-only key for web research |
+| REDIS_URL | Redis connection URL when shared rate-limit/quota storage is used |
+| FRONTEND_URL | Public frontend origin for redirects/provider metadata |
 
----
+Also set APP_ENV, BACKEND_URL, and BACKEND_CORS_ORIGINS if required by the backend configuration. Allow only the deployed frontend origin in production CORS policy.
 
-## 4. Vercel Frontend Deployment
+The root .env.example documents local development values and optional OCR/upload limits. Empty credential values are deliberate: do not substitute guessed credentials. Store real values in the hosting provider's secret manager.
 
-1. Import the repository in Vercel and set **Root Directory** to `frontend`.
-2. Framework preset: **Next.js** (Build command: `npm run build`).
-3. Configure Vercel Environment Variables (no `localhost` URLs):
-   - `NEXT_PUBLIC_API_URL=https://<your-backend-domain>/api/v1`
-   - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_...`
-   - `CLERK_SECRET_KEY=sk_live_...`
-   - `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/login`
-   - `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/register`
-   - `NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/ask-dastak`
-   - `NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/ask-dastak`
-4. Deploy and verify:
-   - `/login` and `/register` load Clerk UI.
-   - Visiting `/ask-dastak` or `/dashboard` signed out redirects to sign-in.
-   - Signing in persists session across reloads and `GET /api/v1/auth/me` returns the synced user.
-   - Uploading a test image/PDF succeeds privately and triggers extraction + OpenRouter explanation.
+## 3. Configure frontend
+
+Set the following variables for the frontend. The Supabase values below are public configuration; do not add backend-only secrets:
+
+- NEXT_PUBLIC_SUPABASE_URL
+- NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+- NEXT_PUBLIC_API_URL
+
+For local development, place only these browser-safe variables in frontend/.env.local. Set them at build time for production Next.js builds. Keep SUPABASE_SECRET_KEY, DATABASE_URL, OPENROUTER_API_KEY, and TAVILY_API_KEY out of the frontend environment and build context.
+
+## 4. Build and run
+
+Install the OCR backend from backend/requirements.txt and use infrastructure/backend.Dockerfile for a container build. The Docker image includes Tesseract with English, Urdu, and Pashto data. For local Windows development, install Tesseract separately if OCR fallback is needed.
+
+For local development, follow the commands in the repository [README](../README.md). Docker Compose provides development PostgreSQL and Redis; its default database is local PostgreSQL. Set DATABASE_URL in the root .env to point to Supabase when testing the hosted database.
+
+Do not deploy automatically from these instructions. Apply migrations only after reviewing the target database and pending revisions.
+
+## 5. Validate local code and live services separately
+
+Run local backend checks:
+
+~~~powershell
+cd backend
+pytest -m "not integration" -v
+~~~
+
+Run frontend checks:
+
+~~~powershell
+cd frontend
+npm run typecheck
+npm run lint
+npm run build
+~~~
+
+Live-service probes are separate:
+
+~~~powershell
+cd backend
+pytest -m integration -v
+~~~
+
+Integration probes may skip when their credentials are absent. A skipped probe is not evidence of connectivity. Record a Supabase database, Storage, OpenRouter, or Tavily integration as verified only if the corresponding check reached that service and passed.
+
+When deploying, verify the frontend redirects and Supabase email flows, protected API requests, a private upload/download/delete cycle, OCR extraction, AI analysis, and research source attribution with controlled test data. Do not claim a check passed unless it actually ran successfully.

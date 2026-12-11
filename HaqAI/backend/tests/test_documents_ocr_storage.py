@@ -6,7 +6,7 @@ import pytest
 
 from app.services.ocr import extract_document_text
 from app.services.storage import FileValidationError, SupabaseStorageService, validate_upload_file
-from tests.conftest import mint_clerk_jwt
+from tests.conftest import mint_supabase_jwt
 
 
 def _make_sample_pdf(text: str) -> bytes:
@@ -129,8 +129,8 @@ def test_document_upload_edit_signed_url_isolation_and_delete(client, monkeypatc
     monkeypatch.setattr(SupabaseStorageService, "create_signed_url", fake_signed_url)
     monkeypatch.setattr(SupabaseStorageService, "delete_object", fake_delete)
 
-    alice_token = mint_clerk_jwt(rsa_keys["priv1"], sub="user_alice", email="alice@example.com")
-    bob_token = mint_clerk_jwt(rsa_keys["priv1"], sub="user_bob", email="bob@example.com")
+    alice_token = mint_supabase_jwt(rsa_keys["priv1"], sub="00000000-0000-4000-8000-000000000002", email="alice@example.com")
+    bob_token = mint_supabase_jwt(rsa_keys["priv1"], sub="00000000-0000-4000-8000-000000000003", email="bob@example.com")
 
     pdf_bytes = _make_sample_pdf("Punjab Honhaar Scholarship Program eligibility criteria and deadline.")
     upload_res = test_client.post(

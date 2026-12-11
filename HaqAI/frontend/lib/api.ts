@@ -2,7 +2,7 @@ export type LanguageCode = "ur" | "ps" | "en";
 
 export interface UserRead {
   id: string;
-  clerk_user_id: string | null;
+  supabase_user_id: string | null;
   email: string | null;
   role: "citizen" | "admin" | "super_admin";
   display_name: string | null;

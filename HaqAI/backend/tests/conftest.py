@@ -38,16 +38,17 @@ def generate_rsa_jwk_pair(kid: str = "test-kid-1") -> tuple[Any, dict[str, Any]]
     return private_key, jwk
 
 
-def mint_clerk_jwt(
+def mint_supabase_jwt(
     private_key: Any,
     *,
     kid: str = "test-kid-1",
-    sub: str = "user_clerk_alice",
-    issuer: str = "https://clerk.dastak.test",
-    audience: str | None = "dastak-api",
+    sub: str = "00000000-0000-4000-8000-000000000001",
+    issuer: str = "https://example.supabase.co/auth/v1",
+    audience: str | None = "authenticated",
     email: str | None = "alice@example.com",
     name: str | None = "Alice Citizen",
     expires_delta: timedelta = timedelta(minutes=15),
+    algorithm: str = "RS256",
 ) -> str:
     now = datetime.now(timezone.utc)
     payload: dict[str, Any] = {
@@ -64,7 +65,7 @@ def mint_clerk_jwt(
         payload["email"] = email
     if name:
         payload["name"] = name
-    return jwt.encode(payload, private_key, algorithm="RS256", headers={"kid": kid})
+    return jwt.encode(payload, private_key, algorithm=algorithm, headers={"kid": kid})
 
 
 @pytest.fixture()
@@ -95,11 +96,8 @@ def test_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Settings:
     rate_limiter.reset_for_tests()
     monkeypatch.setenv("APP_ENV", "test")
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'settings.db'}")
-    monkeypatch.setenv("CLERK_ISSUER", "https://clerk.dastak.test")
-    monkeypatch.setenv("CLERK_AUDIENCE", "dastak-api")
-    monkeypatch.setenv("CLERK_WEBHOOK_SECRET", "whsec_" + base64.b64encode(b"dastak_test_webhook_secret_32byt").decode())
     monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key")
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret-key")
     monkeypatch.setenv("SUPABASE_STORAGE_BUCKET", "citizen-documents")
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-key")
     monkeypatch.setenv("OPENROUTER_MODEL", "openai/gpt-4o-mini")

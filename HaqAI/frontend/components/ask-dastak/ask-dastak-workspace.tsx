@@ -1,6 +1,6 @@
 "use client";
 
-import { useAuth } from "@clerk/nextjs";
+import { useSupabaseAuth } from "@/components/auth/auth-provider";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -25,6 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { SourceSearchPanel } from "@/components/ask-dastak/source-search-panel";
 import {
   type AssistantChatResponse,
   type ChatMessageRead,
@@ -68,7 +69,7 @@ const ACCEPTED_TYPES = ["application/pdf", "image/png", "image/jpeg", "image/web
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 export function AskDastakWorkspace() {
-  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const { isLoaded, isSignedIn, getToken } = useSupabaseAuth();
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -773,6 +774,9 @@ export function AskDastakWorkspace() {
           </Card>
         </div>
       </div>
+      <section className="mt-8" aria-label="Manual public source search">
+        <SourceSearchPanel />
+      </section>
     </main>
   );
 }

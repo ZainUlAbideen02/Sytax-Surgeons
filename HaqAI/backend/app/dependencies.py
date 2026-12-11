@@ -1,8 +1,6 @@
 from collections.abc import Callable
 import logging
-from typing import Any
 
-import httpx
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -11,173 +9,179 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import get_db
 from app.models import User, UserProfile, UserRole
-from app.security import ClerkAuthError, VerifiedClerkClaims, verify_clerk_jwt
+from app.security import (
+    SupabaseAuthError,
+    SupabaseAuthUnavailable,
+    SupabaseAuthUser,
+    VerifiedSupabaseClaims,
+    fetch_supabase_auth_user,
+    verify_supabase_access_token,
+)
 from app.services.audit import record_audit_event
 
 logger = logging.getLogger(__name__)
 
 
 def _extract_bearer_token(request: Request) -> str | None:
-    auth_header = request.headers.get("Authorization")
-    if auth_header:
-        parts = auth_header.strip().split(" ", 1)
-        if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1].strip():
-            return parts[1].strip()
-    # Clerk browser SDK also sets __session cookie on same-origin setups
-    session_cookie = request.cookies.get("__session")
-    if session_cookie and session_cookie.strip():
-        return session_cookie.strip()
+    """Only an explicit Bearer access token is accepted for API authentication."""
+    auth_header = request.headers.get("Authorization", "")
+    parts = auth_header.strip().split(" ", 1)
+    if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1].strip():
+        return parts[1].strip()
     return None
 
 
-def _fetch_clerk_user_profile(clerk_user_id: str) -> dict[str, Any] | None:
-    settings = get_settings()
-    if not settings.clerk_secret_key.strip():
-        return None
-    try:
-        with httpx.Client(timeout=8.0) as client:
-            resp = client.get(
-                f"https://api.clerk.com/v1/users/{clerk_user_id}",
-                headers={"Authorization": f"Bearer {settings.clerk_secret_key.strip()}"},
-            )
-            if resp.status_code != 200:
-                return None
-            return resp.json()
-    except httpx.HTTPError:
-        return None
+def _normalized_email(email: str | None) -> str | None:
+    return email.strip().lower() if isinstance(email, str) and email.strip() else None
 
 
-def _extract_primary_email_from_clerk_payload(payload: dict[str, Any]) -> str | None:
-    primary_id = payload.get("primary_email_address_id")
-    addresses = payload.get("email_addresses") or []
-    for item in addresses:
-        if isinstance(item, dict) and item.get("id") == primary_id and item.get("email_address"):
-            return str(item["email_address"]).strip().lower()
-    for item in addresses:
-        if isinstance(item, dict) and item.get("email_address"):
-            return str(item["email_address"]).strip().lower()
-    return None
+def _profile_for_claims(claims: VerifiedSupabaseClaims) -> UserProfile:
+    return UserProfile(
+        display_name=claims.display_name[:120] if claims.display_name else None,
+        preferred_language="ur",
+        avatar_url=claims.avatar_url[:500] if claims.avatar_url else None,
+    )
 
 
-def _extract_display_name_from_clerk_payload(payload: dict[str, Any]) -> str | None:
-    first = (payload.get("first_name") or "").strip()
-    last = (payload.get("last_name") or "").strip()
-    full = f"{first} {last}".strip()
-    if full:
-        return full[:120]
-    username = (payload.get("username") or "").strip()
-    return username[:120] if username else None
+def _auth_user_for_link(
+    claims: VerifiedSupabaseClaims,
+    access_token: str,
+    auth_user: SupabaseAuthUser | None,
+) -> SupabaseAuthUser:
+    confirmed_user = auth_user or fetch_supabase_auth_user(access_token)
+    if confirmed_user.id != claims.supabase_user_id:
+        raise SupabaseAuthError("Supabase Auth returned a different user identity")
+    return confirmed_user
 
 
-def sync_clerk_user(
+def sync_supabase_user(
     db: Session,
     *,
-    clerk_user_id: str,
-    email: str | None = None,
-    display_name: str | None = None,
-    avatar_url: str | None = None,
-    role_override: UserRole | None = None,
-    fetch_missing_from_clerk_api: bool = True,
+    claims: VerifiedSupabaseClaims,
+    access_token: str,
 ) -> User:
-    user = db.scalar(select(User).where(User.clerk_user_id == clerk_user_id))
+    """Resolve a verified Supabase identity to an app account, preserving legacy data."""
+    user = db.scalar(select(User).where(User.supabase_user_id == claims.supabase_user_id))
+    if user is not None:
+        changed = False
+        if user.profile is None:
+            user.profile = _profile_for_claims(claims)
+            changed = True
+        else:
+            if claims.display_name and not user.profile.display_name:
+                user.profile.display_name = claims.display_name[:120]
+                changed = True
+            if claims.avatar_url and not user.profile.avatar_url:
+                user.profile.avatar_url = claims.avatar_url[:500]
+                changed = True
+        if changed:
+            db.commit()
+            db.refresh(user)
+        return user
 
-    if user is None and (not email or not display_name) and fetch_missing_from_clerk_api:
-        clerk_payload = _fetch_clerk_user_profile(clerk_user_id)
-        if clerk_payload:
-            email = email or _extract_primary_email_from_clerk_payload(clerk_payload)
-            display_name = display_name or _extract_display_name_from_clerk_payload(clerk_payload)
-            avatar_url = avatar_url or clerk_payload.get("image_url")
+    candidate_email = _normalized_email(claims.email)
+    legacy_user = None
+    confirmed_auth_user = claims.auth_user
+    if candidate_email:
+        legacy_user = db.scalar(select(User).where(User.email == candidate_email))
+        if legacy_user is not None:
+            # Email in a signed JWT is not enough to merge an old account. Ask Supabase
+            # Auth and require its explicit email-confirmation timestamp first.
+            confirmed_auth_user = _auth_user_for_link(claims, access_token, confirmed_auth_user)
+            confirmed_email = _normalized_email(confirmed_auth_user.email)
+            if (
+                not confirmed_auth_user.email_confirmed
+                or confirmed_email != candidate_email
+                or legacy_user.supabase_user_id is not None
+            ):
+                legacy_user = None
+            else:
+                candidate_email = confirmed_email
 
-    normalized_email = email.strip().lower() if email else None
-
-    # Link pre-existing Phase 1 account by email if it has no clerk_user_id yet, preserving profile & locations.
-    if user is None and normalized_email:
-        existing_by_email = db.scalar(select(User).where(User.email == normalized_email))
-        if existing_by_email and existing_by_email.clerk_user_id is None:
-            existing_by_email.clerk_user_id = clerk_user_id
-            user = existing_by_email
-
-    if user is None:
-        user = User(
-            clerk_user_id=clerk_user_id,
-            email=normalized_email,
-            role=role_override or UserRole.citizen,
-            is_active=True,
-        )
-        user.profile = UserProfile(
-            display_name=display_name[:120] if display_name else None,
-            preferred_language="ur",
-            avatar_url=avatar_url[:500] if avatar_url else None,
-        )
-        db.add(user)
+    if legacy_user is not None:
+        user = legacy_user
+        user.supabase_user_id = claims.supabase_user_id
+        if user.profile is None:
+            user.profile = _profile_for_claims(claims)
+        else:
+            if claims.display_name and not user.profile.display_name:
+                user.profile.display_name = claims.display_name[:120]
+            if claims.avatar_url and not user.profile.avatar_url:
+                user.profile.avatar_url = claims.avatar_url[:500]
         try:
-            db.flush()
             record_audit_event(
                 db,
-                "auth.user_synced",
+                "auth.user_linked",
                 user_id=user.id,
                 resource_type="user",
                 resource_id=str(user.id),
-                metadata={"action": "created"},
+                metadata={"provider": "supabase", "action": "linked_confirmed_email"},
             )
             db.commit()
             db.refresh(user)
             return user
         except IntegrityError:
             db.rollback()
-            user = db.scalar(select(User).where(User.clerk_user_id == clerk_user_id))
+            user = db.scalar(select(User).where(User.supabase_user_id == claims.supabase_user_id))
             if user is None:
                 raise
 
-    changed = False
-    if normalized_email and user.email != normalized_email:
-        user.email = normalized_email
-        changed = True
-    if role_override is not None and user.role != role_override:
-        user.role = role_override
-        changed = True
-    if user.profile is None:
-        user.profile = UserProfile(
-            display_name=display_name[:120] if display_name else None,
-            preferred_language="ur",
-            avatar_url=avatar_url[:500] if avatar_url else None,
+    # Avoid colliding with an old account (or a different linked account) when email
+    # confirmation was absent. The new Auth identity still receives its own app row.
+    email_owner = db.scalar(select(User).where(User.email == candidate_email)) if candidate_email else None
+    email_for_new_user = candidate_email if email_owner is None else None
+    user = User(
+        supabase_user_id=claims.supabase_user_id,
+        email=email_for_new_user,
+        role=UserRole.citizen,
+        is_active=True,
+    )
+    user.profile = _profile_for_claims(claims)
+    db.add(user)
+    try:
+        db.flush()
+        record_audit_event(
+            db,
+            "auth.user_synced",
+            user_id=user.id,
+            resource_type="user",
+            resource_id=str(user.id),
+            metadata={"provider": "supabase", "action": "created"},
         )
-        changed = True
-    else:
-        if display_name and not user.profile.display_name:
-            user.profile.display_name = display_name[:120]
-            changed = True
-        if avatar_url and user.profile.avatar_url != avatar_url[:500]:
-            user.profile.avatar_url = avatar_url[:500]
-            changed = True
-
-    if changed:
         db.commit()
         db.refresh(user)
-    return user
+        return user
+    except IntegrityError:
+        db.rollback()
+        user = db.scalar(select(User).where(User.supabase_user_id == claims.supabase_user_id))
+        if user is None:
+            raise
+        return user
 
 
-def verify_request_claims(request: Request) -> VerifiedClerkClaims:
+def verify_request_claims(request: Request) -> tuple[VerifiedSupabaseClaims, str]:
     token = _extract_bearer_token(request)
     if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
     try:
-        return verify_clerk_jwt(token)
-    except ClerkAuthError as exc:
+        return verify_supabase_access_token(token), token
+    except SupabaseAuthUnavailable as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Supabase Auth is unavailable") from exc
+    except SupabaseAuthError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
 
 def current_user(
-    claims: VerifiedClerkClaims = Depends(verify_request_claims),
+    verified: tuple[VerifiedSupabaseClaims, str] = Depends(verify_request_claims),
     db: Session = Depends(get_db),
 ) -> User:
-    user = sync_clerk_user(
-        db,
-        clerk_user_id=claims.clerk_user_id,
-        email=claims.email,
-        display_name=claims.display_name,
-        avatar_url=claims.avatar_url,
-    )
+    claims, access_token = verified
+    try:
+        user = sync_supabase_user(db, claims=claims, access_token=access_token)
+    except SupabaseAuthUnavailable as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Supabase Auth is unavailable") from exc
+    except SupabaseAuthError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is inactive")
     return user

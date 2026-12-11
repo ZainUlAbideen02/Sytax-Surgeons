@@ -11,7 +11,7 @@ def user_view(user: User) -> UserRead:
     home_loc = user.user_locations[0].location if user.user_locations else None
     return UserRead(
         id=user.id,
-        clerk_user_id=user.clerk_user_id,
+        supabase_user_id=user.supabase_user_id,
         email=user.email,
         role=user.role.value,
         display_name=user.profile.display_name if user.profile else None,
