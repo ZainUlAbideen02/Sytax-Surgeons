@@ -148,6 +148,10 @@ def test_supabase_rls_downgrade_keeps_tables_fail_closed(monkeypatch) -> None:
 
     statements: list[str] = []
 
+    class FakeResult:
+        def first(self):
+            return None
+
     class FakePostgresConnection:
         dialect = SimpleNamespace(name="postgresql")
 
@@ -155,6 +159,9 @@ def test_supabase_rls_downgrade_keeps_tables_fail_closed(monkeypatch) -> None:
             if "to_regprocedure('auth.uid()')" in str(statement):
                 return True
             return False
+
+        def execute(self, statement):
+            return FakeResult()
 
         def exec_driver_sql(self, statement):
             statements.append(statement)

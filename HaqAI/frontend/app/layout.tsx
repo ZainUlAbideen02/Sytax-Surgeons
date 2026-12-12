@@ -1,6 +1,7 @@
 import { AuthProvider } from "@/components/auth/auth-provider";
 import { QueryProvider } from "@/components/providers";
 import { SiteHeader } from "@/components/site-header";
+import { IntroductionVideoProvider } from "@/components/introduction-video";
 import "./globals.css";
 
 export const metadata = {
@@ -12,8 +13,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   const shell = (
     <AuthProvider>
       <QueryProvider>
-        <SiteHeader />
-        {children}
+        <IntroductionVideoProvider>
+          <SiteHeader />
+          {children}
+        </IntroductionVideoProvider>
       </QueryProvider>
     </AuthProvider>
   );

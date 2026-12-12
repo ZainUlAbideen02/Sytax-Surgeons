@@ -1,9 +1,10 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import re
 import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import exists, func, or_, select, union
+from sqlalchemy import String, exists, func, or_, select, union
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased, selectinload
 
@@ -77,6 +78,9 @@ def _source_read(source: OpportunitySource) -> OpportunitySourceRead:
         is_official=source.is_official,
         notes=source.notes,
         retrieved_at=source.retrieved_at,
+        last_checked_at=source.last_checked_at,
+        last_successful_check_at=source.last_successful_check_at,
+        change_pending=source.change_pending,
     )
 
 
@@ -84,21 +88,46 @@ def _opportunity_read(opportunity: Opportunity) -> OpportunityRead:
     return OpportunityRead(
         id=opportunity.id,
         category=OpportunityCategoryRead.model_validate(opportunity.category),
+        slug=opportunity.slug,
         title=opportunity.title,
         organization=opportunity.organization,
         description=opportunity.description,
+        short_description=opportunity.short_description,
+        government_level=opportunity.government_level,
+        province=opportunity.province,
+        eligible_regions=opportunity.eligible_regions or [],
+        target_audience=opportunity.target_audience or [],
+        keywords=opportunity.keywords or [],
+        funding_type=opportunity.funding_type,
+        amount_or_benefit=opportunity.amount_or_benefit,
         benefits=opportunity.benefits or [],
         eligibility=opportunity.eligibility or [],
         required_documents=opportunity.required_documents or [],
         application_procedure=opportunity.application_procedure,
+        application_method=opportunity.application_method,
+        application_steps=opportunity.application_steps or [],
         application_url=opportunity.application_url,
+        information_url=opportunity.information_url,
+        official_contact=opportunity.official_contact,
         publication_date=opportunity.publication_date,
         opening_date=opportunity.opening_date,
         deadline=opportunity.deadline,
         status=opportunity.status,
+        closing_soon=(
+            opportunity.status == "active"
+            and opportunity.deadline is not None
+            and datetime.now(timezone.utc).date() <= opportunity.deadline
+            <= datetime.now(timezone.utc).date() + timedelta(days=7)
+        ),
+        deadline_passed=(
+            opportunity.status == "active"
+            and opportunity.deadline is not None
+            and opportunity.deadline < datetime.now(timezone.utc).date()
+        ),
         verification_status=opportunity.verification_status,
         verified_at=opportunity.verified_at,
         last_verified_at=opportunity.last_verified_at,
+        source_review_pending=opportunity.source_review_pending,
         location_ids=sorted((location.id for location in opportunity.locations), key=str),
         region_names=sorted(location.name for location in opportunity.locations),
         sources=[_source_read(source) for source in opportunity.sources],
@@ -124,6 +153,11 @@ def _source_from_input(
         notes=source.notes.strip() if source.notes else None,
         added_by=user_id,
     )
+
+
+def _slugify(value: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
+    return slug[:200] or f"opportunity-{uuid.uuid4().hex[:12]}"
 
 
 def _set_locations(
@@ -255,9 +289,14 @@ def list_opportunities(
     query: str | None = Query(default=None, max_length=200),
     category: str | None = Query(default=None, max_length=80),
     region_id: uuid.UUID | None = None,
-    status_filter: Literal["active", "closed", "expired", "unknown", "all"] = Query(
+    status_filter: Literal["active", "closed", "expired", "unknown", "upcoming", "ongoing", "paused", "closing_soon", "all"] = Query(
         default="active", alias="status"
     ),
+    government_level: Literal["federal", "provincial", "district"] | None = None,
+    province: str | None = Query(default=None, max_length=80),
+    funding_type: Literal["grant", "scholarship", "loan", "subsidy", "training", "service", "other"] | None = None,
+    audience: str | None = Query(default=None, max_length=80),
+    sort: Literal["deadline", "recently_verified", "title"] = "deadline",
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=100000),
     db: Session = Depends(get_db),
@@ -266,7 +305,9 @@ def list_opportunities(
     if query and query.strip():
         search = f"%{query.strip()}%"
         statement = statement.where(
-            or_(Opportunity.title.ilike(search), Opportunity.description.ilike(search))
+            or_(Opportunity.title.ilike(search), Opportunity.description.ilike(search),
+                Opportunity.short_description.ilike(search),
+                func.cast(Opportunity.keywords, String).ilike(search))
         )
     if category:
         try:
@@ -277,14 +318,37 @@ def list_opportunities(
             statement = statement.where(Opportunity.category_id == category_id)
         else:
             statement = statement.where(OpportunityCategory.slug == category.strip().lower())
-    if status_filter != "all":
+    if status_filter == "closing_soon":
+        today = datetime.now(timezone.utc).date()
+        statement = statement.where(
+            Opportunity.status == "active",
+            Opportunity.deadline.is_not(None),
+            Opportunity.deadline >= today,
+            Opportunity.deadline <= today + timedelta(days=7),
+        )
+    elif status_filter != "all":
         statement = statement.where(Opportunity.status == status_filter)
+    if government_level:
+        statement = statement.where(Opportunity.government_level == government_level)
+    if province:
+        statement = statement.where(
+            or_(func.lower(Opportunity.province) == province.strip().lower(), Opportunity.government_level == "federal")
+        )
+    if funding_type:
+        statement = statement.where(Opportunity.funding_type == funding_type)
+    if audience and audience.strip():
+        statement = statement.where(func.cast(Opportunity.target_audience, String).ilike(f"%{audience.strip()}%"))
     statement = _with_region_filter(statement, db, region_id)
     count_statement = select(func.count()).select_from(statement.order_by(None).subquery())
     total = int(db.scalar(count_statement) or 0)
     rows = list(
         db.scalars(
-            statement.order_by(Opportunity.deadline.asc().nulls_last(), Opportunity.title.asc())
+            statement.order_by(
+                (Opportunity.deadline.asc().nulls_last() if sort == "deadline" else
+                 Opportunity.last_verified_at.desc().nulls_last() if sort == "recently_verified" else
+                 Opportunity.title.asc()),
+                Opportunity.title.asc(),
+            )
             .offset(offset)
             .limit(limit)
         ).unique()
@@ -302,7 +366,7 @@ def admin_list_opportunities(
     query: str | None = Query(default=None, max_length=200),
     category: str | None = Query(default=None, max_length=80),
     region_id: uuid.UUID | None = None,
-    status_filter: Literal["active", "closed", "expired", "unknown", "all"] = Query(
+    status_filter: Literal["active", "closed", "expired", "unknown", "upcoming", "ongoing", "paused", "all"] = Query(
         default="all", alias="status"
     ),
     verification_status_filter: Literal[
@@ -536,14 +600,27 @@ def create_opportunity(
     _category_or_404(db, payload.category_id)
     opportunity = Opportunity(
         category_id=payload.category_id,
+        slug=payload.slug or _slugify(payload.title),
         title=payload.title.strip(),
         organization=payload.organization,
         description=payload.description.strip(),
+        short_description=payload.short_description,
+        government_level=payload.government_level,
+        province=payload.province,
+        eligible_regions=payload.eligible_regions,
+        target_audience=payload.target_audience,
+        keywords=payload.keywords,
+        funding_type=payload.funding_type,
+        amount_or_benefit=payload.amount_or_benefit,
         benefits=payload.benefits,
         eligibility=payload.eligibility,
         required_documents=payload.required_documents,
         application_procedure=payload.application_procedure,
+        application_method=payload.application_method,
+        application_steps=payload.application_steps,
         application_url=payload.application_url,
+        information_url=payload.information_url,
+        official_contact=payload.official_contact,
         publication_date=payload.publication_date,
         opening_date=payload.opening_date,
         deadline=payload.deadline,
@@ -596,6 +673,8 @@ def update_opportunity(
 
     if "category_id" in updates:
         _category_or_404(db, updates["category_id"])
+    if "slug" in updates and updates["slug"] is None:
+        updates.pop("slug")
     if "location_ids" in updates:
         _set_locations(db, opportunity, updates.pop("location_ids"))
 
@@ -697,6 +776,9 @@ def verify_opportunity(
     opportunity.verified_at = verified_at if payload.verification_status == "verified" else None
     if payload.verification_status == "verified":
         opportunity.last_verified_at = verified_at
+        opportunity.source_review_pending = False
+        for source in opportunity.sources:
+            source.change_pending = False
     opportunity.updated_by = user.id
     db.add(record)
     record_audit_event(

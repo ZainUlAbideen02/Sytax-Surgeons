@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowUpRight, FileSearch, MessageSquareText, Search, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, CirclePlay, FileSearch, MessageSquareText, Search, ShieldCheck } from "lucide-react";
 import { InfoPage } from "@/components/policies/info-page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { WatchIntroductionButton } from "@/components/introduction-video";
 
 function configuredSupportEmail() {
   const candidate = process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim();
@@ -21,8 +22,11 @@ export default function HelpPage() {
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><MessageSquareText className="h-5 w-5 text-[#0f766e]" />Ask Dastak</CardTitle><CardDescription>Bring a notice or question you want help understanding.</CardDescription></CardHeader>
           <CardContent className="space-y-3 text-sm leading-relaxed text-[#52606d]">
-            <p className="m-0">Paste text or upload a PDF or image. Review and edit extracted text before submitting it for an explanation.</p>
-            <Button asChild size="sm"><Link href="/ask-dastak">Open Ask Dastak<ArrowUpRight className="h-4 w-4" /></Link></Button>
+            <p className="m-0">Paste text or upload a PDF or image. Review and edit extracted text before submitting it for an explanation, automatic public-source research, and application guidance.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild size="sm"><Link href="/ask-dastak">Open Ask Dastak<ArrowUpRight className="h-4 w-4" /></Link></Button>
+              <WatchIntroductionButton className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-[#d9e8e5] px-3 text-xs font-semibold text-[#0f766e] hover:bg-[#eef7f4]"><CirclePlay className="h-4 w-4" />Watch Introduction</WatchIntroductionButton>
+            </div>
           </CardContent>
         </Card>
         <Card>
@@ -32,9 +36,9 @@ export default function HelpPage() {
           </CardContent>
         </Card>
         <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><Search className="h-5 w-5 text-[#0f766e]" />Search public sources</CardTitle><CardDescription>Use a query that you type yourself.</CardDescription></CardHeader>
+          <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><Search className="h-5 w-5 text-[#0f766e]" />Public-source research</CardTitle><CardDescription>Ask Dastak searches automatically for relevant notices.</CardDescription></CardHeader>
           <CardContent className="space-y-3 text-sm leading-relaxed text-[#52606d]">
-            <p className="m-0">The search request contains your query only. Results are candidates; check the original page and do not treat a possible official-domain label as verification.</p>
+            <p className="m-0">After checking that a submission is about a supported citizen service, Dastak sends a limited programme query with common personal identifiers removed. Results are candidates; check the original page and do not treat a government-domain label as proof of a specific programme.</p>
             <Button asChild size="sm" variant="secondary"><Link href="/discover">Browse opportunities<ArrowUpRight className="h-4 w-4" /></Link></Button>
           </CardContent>
         </Card>

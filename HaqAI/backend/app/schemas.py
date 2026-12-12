@@ -131,17 +131,34 @@ class AssistantOnlineFact(BaseModel):
 
 
 class AssistantOnlineSource(BaseModel):
-    id: str = Field(pattern=r"^S[1-5]$")
+    id: str = Field(pattern=r"^S(?:[1-9]|10)$")
     title: str = Field(max_length=500)
     url: str = Field(max_length=2048)
     domain: str = Field(max_length=255)
     source_classification: str = Field(max_length=64)
     official_domain_candidate: bool
+    page_inspected: bool = False
+    programme_relevant: bool = False
     retrieved_at: datetime
     snippet: str = Field(max_length=2400)
+    potential_conflicts: list[str] = Field(default_factory=list, max_length=10)
+
+
+class DomainClassification(BaseModel):
+    is_supported: bool
+    detected_category: str
+    detected_language: str
+    confidence: float = Field(ge=0.0, le=1.0)
+    rejection_reason: str | None = None
+    requires_clarification: bool = False
 
 
 class AskDastakStructuredResponse(BaseModel):
+    submitted_text: str | None = Field(default=None, max_length=50000)
+    ocr_status: str | None = None
+    ocr_engine: str | None = None
+    ocr_confidence: float | None = None
+    ocr_warnings: list[str] = Field(default_factory=list)
     document_type: str | None = None
     detected_language: str | None = None
     summary: str
@@ -164,7 +181,30 @@ class AskDastakStructuredResponse(BaseModel):
         "not_requested", "not_run_missing_question", "results_found", "no_results", "unavailable"
     ] = "not_requested"
     online_facts: list[AssistantOnlineFact] = Field(default_factory=list, max_length=10)
-    online_sources: list[AssistantOnlineSource] = Field(default_factory=list, max_length=5)
+    online_sources: list[AssistantOnlineSource] = Field(default_factory=list, max_length=10)
+    domain_classification: DomainClassification | None = None
+    programme_name: str | None = None
+    application_status: Literal[
+        "open", "upcoming", "closing_soon", "closed", "ongoing_registration",
+        "no_fixed_deadline", "temporarily_paused", "unable_to_verify",
+    ] = "unable_to_verify"
+    opening_date: str | None = None
+    application_deadline: str | None = None
+    application_status_source_ids: list[str] = Field(default_factory=list)
+    verification_status: Literal[
+        "not_checked", "government_domain_candidate", "secondary_sources_only",
+        "conflicting_sources", "unable_to_verify",
+    ] = "not_checked"
+    last_verified_at: datetime | None = None
+    official_information_url: str | None = None
+    application_url: str | None = None
+    official_source_ids: list[str] = Field(default_factory=list)
+    secondary_source_ids: list[str] = Field(default_factory=list)
+    officially_required_documents: list[str] = Field(default_factory=list)
+    mentioned_unconfirmed_documents: list[str] = Field(default_factory=list)
+    document_requirements_not_specified: bool = True
+    required_document_source_ids: list[str] = Field(default_factory=list)
+    application_step_source_ids: list[str] = Field(default_factory=list)
 
 
 class AssistantChatRequest(BaseModel):
@@ -175,6 +215,32 @@ class AssistantChatRequest(BaseModel):
     input_source: str = Field(default="text", pattern="^(text|sms|document|document_plus_question)$")
     preferred_language: LanguageCode = LanguageCode.ur
     include_online_research: bool = False
+
+
+class AssistantResearchRetryRequest(BaseModel):
+    analysis_id: uuid.UUID
+    query: str | None = Field(default=None, max_length=300)
+
+
+class PiperSpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=50000)
+    language: Literal["auto", "ur", "ps", "en", "mixed"] = "auto"
+    voice_id: str | None = Field(default=None, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
+
+
+class PiperVoiceRead(BaseModel):
+    id: str
+    language: Literal["ur", "en"]
+    label: str
+    default: bool = False
+
+
+class PiperVoicesResponse(BaseModel):
+    enabled: bool
+    available: bool
+    default_language: Literal["ur", "en"] = "ur"
+    voices: list[PiperVoiceRead] = Field(default_factory=list)
+    error_message: str | None = None
 
 
 class DocumentAnalysisRead(BaseModel):

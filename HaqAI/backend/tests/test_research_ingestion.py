@@ -113,7 +113,9 @@ def test_division_migration_creates_30_divisions_and_reparents_districts(tmp_pat
             {"user_id": user_id},
         )
         connection.execute(text("DELETE FROM users WHERE id = :user_id"), {"user_id": user_id})
-        command.downgrade(cfg, "0006_locations_census_2023")
+    # Alembic opens its own connection; commit the fixture cleanup first so
+    # the downgrade sees that the saved division reference has been removed.
+    command.downgrade(cfg, "0006_locations_census_2023")
     with engine.connect() as connection:
         assert connection.execute(
             text("SELECT count(*) FROM locations WHERE kind = 'division'")
@@ -348,10 +350,12 @@ def test_celery_task_registration_and_periodic_schedule():
         "app.tasks.ingestion.process_research_ingestion",
         "app.tasks.account_deletion.process_account_deletion",
         "app.tasks.account_deletion.sweep_pending_account_deletions",
+        "app.tasks.source_checks.check_official_opportunity_sources",
     } <= registered
     assert set(celery_app.conf.beat_schedule) == {
         "enqueue-due-research-sources",
         "sweep-pending-account-deletions",
+        "check-official-opportunity-sources",
     }
     assert process_research_ingestion.max_retries == 3
 

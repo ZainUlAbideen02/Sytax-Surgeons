@@ -13,3 +13,5 @@ dist/
 !.env.example
 frontend/.env.local
 backend/.env
+backend/models/piper/
+backend/.cache/piper/

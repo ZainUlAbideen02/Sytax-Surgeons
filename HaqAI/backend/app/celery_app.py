@@ -10,6 +10,7 @@ celery_app = Celery(
     include=[
         "app.tasks.ingestion",
         "app.tasks.account_deletion",
+        "app.tasks.source_checks",
     ],
 )
 celery_app.conf.update(
@@ -30,6 +31,10 @@ celery_app.conf.update(
         "sweep-pending-account-deletions": {
             "task": "app.tasks.account_deletion.sweep_pending_account_deletions",
             "schedule": 60.0,
+        },
+        "check-official-opportunity-sources": {
+            "task": "app.tasks.source_checks.check_official_opportunity_sources",
+            "schedule": 3600.0,
         },
     },
 )

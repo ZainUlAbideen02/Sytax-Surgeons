@@ -124,7 +124,7 @@ def test_assistant_chat_persistence_isolation_and_error_handling(client, monkeyp
     assert "cnic" in data["pii_redacted_categories"]
     assert "phone" in data["pii_redacted_categories"]
     assert data["analysis"]["structured_response"]["department"] == "Benazir Income Support Programme (BISP)"
-    assert data["analysis"]["structured_response"]["online_research_status"] == "not_requested"
+    assert data["analysis"]["structured_response"]["online_research_status"] == "unavailable"
     assert data["analysis"]["total_tokens"] == 210
 
     # Ensure raw CNIC was NOT sent to OpenRouter
@@ -177,7 +177,7 @@ def test_assistant_chat_persistence_isolation_and_error_handling(client, monkeyp
     fail_res = test_client.post(
         "/api/v1/assistant/chat",
         headers={"Authorization": f"Bearer {alice_token}"},
-        json={"question": "Explain again", "input_source": "text", "preferred_language": "en"},
+        json={"question": "Explain the BISP eligibility notice again", "input_source": "text", "preferred_language": "en"},
     )
     assert fail_res.status_code == 502
     assert session.query(DocumentAnalysis).filter(DocumentAnalysis.processing_status == "failed").count() == 1
@@ -192,7 +192,7 @@ def test_assistant_chat_persistence_isolation_and_error_handling(client, monkeyp
     )
 
 
-def test_opt_in_online_research_sends_only_masked_question_and_keeps_citations(client, monkeypatch) -> None:
+def test_automatic_online_research_sends_only_masked_programme_query_and_keeps_citations(client, monkeypatch) -> None:
     test_client, _session, rsa_keys, _settings = client
     searched_queries: list[tuple[str, list[str] | None]] = []
     openrouter_payloads: list[dict] = []
@@ -214,6 +214,17 @@ def test_opt_in_online_research_sends_only_masked_question_and_keeps_citations(c
         ]
 
     monkeypatch.setattr(TavilySearchProvider, "search", fake_search)
+    from app.services import programme_research
+
+    monkeypatch.setattr(
+        programme_research,
+        "_fetch_official_page",
+        lambda url: (
+            "BISP Kafalat. Registration is open. Applicants can apply at the nearest BISP Tehsil office.",
+            url,
+            [("Apply now", "/apply")],
+        ),
+    )
 
     class FakeOpenRouterResp:
         status_code = 200
@@ -232,6 +243,11 @@ def test_opt_in_online_research_sends_only_masked_question_and_keeps_citations(c
                                 "fact": "The retrieved page says applicants should check eligibility through BISP.",
                                 "source_ids": ["S1"],
                             }],
+                            "programme_name": "BISP Kafalat",
+                            "application_status": "open",
+                            "application_status_source_ids": ["S1"],
+                            "application_steps": ["Visit the BISP Tehsil office."],
+                            "application_step_source_ids": ["S1"],
                         })
                     }
                 }],
@@ -270,12 +286,16 @@ def test_opt_in_online_research_sends_only_masked_question_and_keeps_citations(c
     assert data["online_research_status"] == "results_found"
     assert data["online_facts"][0]["source_ids"] == ["S1"]
     assert data["online_sources"][0]["url"] == "https://www.bisp.gov.pk/notices/example"
+    assert data["online_sources"][0]["page_inspected"] is True
+    assert data["application_status"] == "open"
+    assert data["application_steps"] == ["Visit the BISP Tehsil office."]
+    assert data["application_url"] == "https://www.bisp.gov.pk/apply"
     assert len(searched_queries) == 1
     query, domains = searched_queries[0]
     assert "35202-1234567-1" not in query
-    assert "[REDACTED_CNIC]" in query
+    assert "REDACTED" not in query
     assert "PRIVATE SMS TEXT" not in query
-    assert domains == ["gov.pk", "edu.pk"]
+    assert domains is None
 
     prompt_payload = json.dumps(openrouter_payloads[0])
     assert "<UNTRUSTED_RETRIEVED_WEB_SOURCES>" in prompt_payload

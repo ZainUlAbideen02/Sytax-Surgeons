@@ -1,0 +1,15 @@
+[
+  { "scene": "problem", "text": "Government information arrives in messages, notices, and different websites." },
+  { "scene": "problem", "text": "Knowing what applies to you—and what to do next—can be difficult." },
+  { "scene": "home", "text": "Meet Dastak, an independent guide to public information and opportunities in Pakistan." },
+  { "scene": "ask", "text": "Upload a notice. This run uses Tesseract fallback and shows extracted text for review." },
+  { "scene": "ask", "text": "Then it explains what the message says, who it mentions, and which details remain unknown." },
+  { "scene": "ask", "text": "This sample is fictional. It is not a real government programme." },
+  { "scene": "research", "text": "For a separate question, search can surface public sources to check." },
+  { "scene": "research", "text": "These results are candidates, not verified advice. Open the source before you rely on it." },
+  { "scene": "discover", "text": "Discover brings searchable opportunities together. Filter by region, audience, support type, or status." },
+  { "scene": "detail", "text": "Open a listing to review eligibility, benefits, documents, published deadlines, and application steps." },
+  { "scene": "detail", "text": "Use the official link to confirm current requirements with the responsible department." },
+  { "scene": "dashboard", "text": "Save a useful opportunity and find it again in your dashboard." },
+  { "scene": "closing", "text": "Less confusion. More clarity. Explore Dastak for a better-informed next step." }
+]

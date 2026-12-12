@@ -1,11 +1,12 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import uuid
 from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
 import pytest
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, func, inspect, select, text
+from sqlalchemy.orm import sessionmaker
 
 from app.dependencies import current_user
 from app.main import app
@@ -14,6 +15,7 @@ from app.opportunity_models import (
     Opportunity,
     OpportunityCategory,
     OpportunitySource,
+    OpportunityVerification,
     ResearchCandidate,
 )
 from app.routers.opportunities import get_search_provider
@@ -293,6 +295,106 @@ def test_public_directory_filters_unverified_and_matches_parent_chain_and_federa
     assert detail.json()["category"]["slug"] == category.slug
     assert detail.json()["region_names"] == ["Punjab test"]
     assert test_client.get(f"/api/v1/opportunities/{unverified.id}").status_code == 404
+
+
+def test_catalog_filters_support_status_level_funding_audience_and_metadata(client):
+    test_client, db, _keys, _settings = client
+    category = make_category(db)
+    loan = make_opportunity(db, category, "Punjab business financing", [])
+    loan.government_level = "provincial"
+    loan.province = "Punjab"
+    loan.funding_type = "loan"
+    loan.amount_or_benefit = "Repayable loan; not a grant."
+    loan.target_audience = ["entrepreneurs"]
+    loan.keywords = ["small business", "financing"]
+    loan.short_description = "Business financing for eligible Punjab applicants."
+    loan.application_steps = ["Check the official portal.", "Submit the official online form."]
+    loan.deadline = date.today() + timedelta(days=3)
+    scholarship = make_opportunity(db, category, "National student scholarship", [])
+    scholarship.government_level = "federal"
+    scholarship.funding_type = "scholarship"
+    scholarship.target_audience = ["students"]
+    scholarship.status = "ongoing"
+    db.commit()
+
+    results = test_client.get("/api/v1/opportunities", params={"status": "closing_soon"}).json()
+    assert {row["title"] for row in results["items"]} == {"Punjab business financing"}
+    filtered = test_client.get("/api/v1/opportunities", params={
+        "status": "all", "government_level": "provincial", "province": "Punjab",
+        "funding_type": "loan", "audience": "entrepreneurs", "query": "small business",
+    })
+    assert filtered.status_code == 200
+    item = filtered.json()["items"][0]
+    assert item["slug"].startswith("opportunity-")
+    assert item["short_description"] == "Business financing for eligible Punjab applicants."
+    assert item["application_steps"][0] == "Check the official portal."
+    assert item["funding_type"] == "loan"
+    assert "National student scholarship" in {
+        row["title"] for row in test_client.get("/api/v1/opportunities", params={"status": "ongoing"}).json()["items"]
+    }
+
+
+def test_seed_is_repeatable_and_preserves_existing_reviewed_edits(test_db_session, monkeypatch):
+    from scripts import seed_government_opportunities as seed_script
+
+    session, engine, _database_url = test_db_session
+    catalogue_categories = sorted({item["category"] for item in seed_script.CATALOGUE})
+    location_codes = sorted({code for item in seed_script.CATALOGUE for code in item["locations"]})
+    session.add_all([
+        OpportunityCategory(slug=slug, name=slug.replace("-", " ").title(), is_active=True)
+        for slug in catalogue_categories
+    ])
+    location_kinds = {"PK-FED": LocationKind.federal, "PK-GB": LocationKind.territory}
+    session.add_all([
+        Location(name=code, code=code, kind=location_kinds.get(code, LocationKind.province))
+        for code in location_codes
+    ])
+    session.commit()
+    testing_factory = sessionmaker(bind=engine)
+    monkeypatch.setattr(seed_script, "SessionLocal", testing_factory)
+
+    inserted, skipped = seed_script.seed()
+    assert inserted == len(seed_script.CATALOGUE)
+    assert skipped == 0
+    with testing_factory() as db:
+        row = db.scalar(select(Opportunity).where(Opportunity.slug == "kpef-merit-cum-inaffordability-2026-27"))
+        row.description = "Admin reviewed description."
+        db.commit()
+
+    inserted_again, skipped_again = seed_script.seed()
+    assert inserted_again == 0
+    assert skipped_again == len(seed_script.CATALOGUE)
+    with testing_factory() as db:
+        assert db.scalar(select(func.count()).select_from(Opportunity)) == len(seed_script.CATALOGUE)
+        row = db.scalar(select(Opportunity).where(Opportunity.slug == "kpef-merit-cum-inaffordability-2026-27"))
+        assert row.description == "Admin reviewed description."
+
+
+def test_official_source_changes_are_queued_without_overwriting_scheme_data(client, monkeypatch):
+    from app.services import source_checks
+
+    test_client, db, _keys, _settings = client
+    category = make_category(db)
+    opportunity = make_opportunity(db, category, "Reviewed source scheme", [])
+    source = db.query(OpportunitySource).filter_by(opportunity_id=opportunity.id).one()
+    source.content_hash = "old-hash"
+    source.last_checked_at = datetime.now(timezone.utc) - timedelta(days=15)
+    db.commit()
+    original_description = opportunity.description
+    monkeypatch.setattr(source_checks, "_fetch_source", lambda url, domain: ("new-hash", domain))
+
+    result = source_checks.check_due_opportunity_sources(db)
+    db.refresh(opportunity)
+    db.refresh(source)
+    assert result == {"checked": 1, "changed": 1, "failed": 0}
+    assert opportunity.description == original_description
+    assert opportunity.verification_status == "needs_review"
+    assert opportunity.source_review_pending is True
+    assert source.change_pending is True
+    assert db.query(OpportunityVerification).filter_by(
+        opportunity_id=opportunity.id, verification_status="needs_review"
+    ).count() == 1
+    assert test_client.get(f"/api/v1/opportunities/{opportunity.id}").status_code == 404
 
 
 def test_admin_create_requires_official_https_evidence_to_publish(admin_api):

@@ -85,7 +85,7 @@ def validate_https_source_url(value: str) -> tuple[str, str]:
 
 def classify_source_domain(domain: str) -> tuple[str, bool]:
     host = domain.lower().rstrip(".")
-    if host == "gov.pk" or host.endswith(".gov.pk"):
+    if host == "gov.pk" or host.endswith((".gov.pk", ".gop.pk")):
         return "government_domain_candidate", True
     if host == "edu.pk" or host.endswith(".edu.pk"):
         return "education_domain_candidate", True

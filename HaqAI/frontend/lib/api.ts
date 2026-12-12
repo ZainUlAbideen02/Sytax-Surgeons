@@ -95,6 +95,11 @@ export interface DocumentSignedUrlResponse {
 }
 
 export interface AskDastakStructuredResponse {
+  submitted_text: string | null;
+  ocr_status: string | null;
+  ocr_engine: string | null;
+  ocr_confidence: number | null;
+  ocr_warnings: string[];
   document_type: string | null;
   detected_language: string | null;
   summary: string;
@@ -122,9 +127,36 @@ export interface AskDastakStructuredResponse {
     domain: string;
     source_classification: string;
     official_domain_candidate: boolean;
+    page_inspected: boolean;
+    programme_relevant: boolean;
     retrieved_at: string;
     snippet: string;
+    potential_conflicts: string[];
   }[];
+  domain_classification: {
+    is_supported: boolean;
+    detected_category: string;
+    detected_language: string;
+    confidence: number;
+    rejection_reason: string | null;
+    requires_clarification: boolean;
+  } | null;
+  programme_name: string | null;
+  application_status: "open" | "upcoming" | "closing_soon" | "closed" | "ongoing_registration" | "no_fixed_deadline" | "temporarily_paused" | "unable_to_verify";
+  opening_date: string | null;
+  application_deadline: string | null;
+  application_status_source_ids: string[];
+  verification_status: "not_checked" | "government_domain_candidate" | "secondary_sources_only" | "conflicting_sources" | "unable_to_verify";
+  last_verified_at: string | null;
+  official_information_url: string | null;
+  application_url: string | null;
+  official_source_ids: string[];
+  secondary_source_ids: string[];
+  officially_required_documents: string[];
+  mentioned_unconfirmed_documents: string[];
+  document_requirements_not_specified: boolean;
+  required_document_source_ids: string[];
+  application_step_source_ids: string[];
 }
 
 export interface DocumentAnalysisRead {
@@ -175,6 +207,21 @@ export interface AssistantChatResponse {
   assistant_message: ChatMessageRead;
   analysis: DocumentAnalysisRead;
   pii_redacted_categories: string[];
+}
+
+export interface PiperVoice {
+  id: string;
+  language: "ur" | "en";
+  label: string;
+  default: boolean;
+}
+
+export interface PiperVoicesResponse {
+  enabled: boolean;
+  available: boolean;
+  default_language: "ur" | "en";
+  voices: PiperVoice[];
+  error_message: string | null;
 }
 
 export class ApiError extends Error {
@@ -378,6 +425,40 @@ export function sendAssistantChat(
     method: "POST",
     token,
     body: payload,
+  });
+}
+
+export function fetchPiperVoices(token: string) {
+  return apiRequest<PiperVoicesResponse>("/assistant/tts/voices", { token });
+}
+
+export async function synthesizeAssistantSpeech(
+  token: string,
+  payload: { text: string; language?: "auto" | "mixed" | LanguageCode; voice_id?: string | null }
+): Promise<Blob> {
+  const response = await fetch(`${getApiBaseUrl()}/assistant/tts`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    let message = `Speech request failed with status ${response.status}`;
+    try {
+      const body = await response.json();
+      if (typeof body?.detail === "string") message = body.detail;
+    } catch {
+      // Keep the stable status message if the server did not return JSON.
+    }
+    throw new ApiError(message, response.status);
+  }
+  return response.blob();
+}
+
+export function retryAssistantResearch(token: string, analysisId: string, query?: string) {
+  return apiRequest<DocumentAnalysisRead>("/assistant/research/retry", {
+    method: "POST",
+    token,
+    body: { analysis_id: analysisId, query: query ?? null },
   });
 }
 

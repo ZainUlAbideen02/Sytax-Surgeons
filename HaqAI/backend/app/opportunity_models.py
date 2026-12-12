@@ -65,7 +65,7 @@ class Opportunity(Base):
     __tablename__ = "opportunities"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('active', 'closed', 'expired', 'unknown')",
+            "status IN ('active', 'closed', 'expired', 'unknown', 'upcoming', 'ongoing', 'paused')",
             name="ck_opportunities_status",
         ),
         CheckConstraint(
@@ -76,6 +76,14 @@ class Opportunity(Base):
             "application_url IS NULL OR lower(application_url) LIKE 'https://%'",
             name="ck_opportunities_application_url_https",
         ),
+        CheckConstraint(
+            "government_level IN ('federal', 'provincial', 'district')",
+            name="ck_opportunities_government_level",
+        ),
+        CheckConstraint(
+            "funding_type IN ('grant', 'scholarship', 'loan', 'subsidy', 'training', 'service', 'other')",
+            name="ck_opportunities_funding_type",
+        ),
         Index("ix_opportunities_publication", "verification_status", "status", "updated_at"),
         Index("ix_opportunities_category_status", "category_id", "verification_status", "status"),
         Index("ix_opportunities_deadline", "deadline"),
@@ -83,17 +91,33 @@ class Opportunity(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
+    slug: Mapped[str] = mapped_column(
+        String(220), nullable=False, unique=True,
+        default=lambda: f"opportunity-{uuid.uuid4().hex}",
+    )
     category_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("opportunity_categories.id", ondelete="RESTRICT"), nullable=False
     )
     title: Mapped[str] = mapped_column(String(250), nullable=False)
     organization: Mapped[str | None] = mapped_column(String(250), nullable=True)
     description: Mapped[str] = mapped_column(Text, nullable=False)
+    short_description: Mapped[str | None] = mapped_column(String(600), nullable=True)
+    government_level: Mapped[str] = mapped_column(String(20), nullable=False, default="federal")
+    province: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    eligible_regions: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    target_audience: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    keywords: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    funding_type: Mapped[str] = mapped_column(String(20), nullable=False, default="other")
+    amount_or_benefit: Mapped[str | None] = mapped_column(Text, nullable=True)
     benefits: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     eligibility: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     required_documents: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     application_procedure: Mapped[str | None] = mapped_column(Text, nullable=True)
+    application_method: Mapped[str] = mapped_column(String(40), nullable=False, default="unknown")
+    application_steps: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     application_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    information_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    official_contact: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     publication_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     opening_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -103,6 +127,7 @@ class Opportunity(Base):
     )
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source_review_pending: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     verified_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -160,6 +185,12 @@ class OpportunitySource(Base):
     is_official: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     retrieved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_successful_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    last_check_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    change_detected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    change_pending: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     added_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

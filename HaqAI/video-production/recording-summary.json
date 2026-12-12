@@ -1,0 +1,49 @@
+{
+  "origin": "http://localhost:3000",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "clips": [
+    "01-home.webm",
+    "02-ask-flow.webm",
+    "03-source-search.webm",
+    "04-discover-detail.webm",
+    "04-discover-detail-portal.webm",
+    "05-dashboard.webm"
+  ],
+  "ocr": {
+    "visible": true,
+    "containsFictionalLabel": true,
+    "length": 450
+  },
+  "assistant": {
+    "generated": true,
+    "language": "en",
+    "hasUncertainty": true,
+    "identifiesDemo": true
+  },
+  "sourceSearch": {
+    "responseOk": true,
+    "candidates": 5,
+    "failed": false
+  },
+  "scheme": {
+    "slug": "kpef-merit-cum-inaffordability-2026-27",
+    "hasOfficialApplyLink": true,
+    "deadline": "2026-12-31"
+  },
+  "accountCleanup": "completed",
+  "officialPortal": {
+    "opened": true,
+    "titlePresent": true
+  },
+  "detailHeadings": [
+    "Eligibility",
+    "Benefits",
+    "Documents and application",
+    "How to apply",
+    "Verification details",
+    "Sources"
+  ]
+}

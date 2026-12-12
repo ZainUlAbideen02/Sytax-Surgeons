@@ -1,6 +1,6 @@
 import { ApiError, getApiBaseUrl } from "@/lib/api";
 
-export type OpportunityStatus = "active" | "closed" | "expired" | "unknown";
+export type OpportunityStatus = "active" | "closed" | "expired" | "unknown" | "upcoming" | "ongoing" | "paused";
 export type VerificationStatus = "unverified" | "verified" | "needs_review" | "conflicting" | "rejected";
 export type VerificationDecision = "verified" | "needs_review" | "conflicting" | "rejected";
 export type OpportunitySourceType = "official" | "institution" | "secondary";
@@ -24,26 +24,45 @@ export interface OpportunitySource {
   is_official: boolean;
   notes?: string | null;
   retrieved_at?: string | null;
+  last_checked_at?: string | null;
+  last_successful_check_at?: string | null;
+  change_pending?: boolean;
 }
 
 export interface Opportunity {
   id: string;
+  slug?: string;
   category: OpportunityCategory;
   title: string;
   organization: string | null;
   description: string;
+  short_description?: string | null;
+  government_level?: "federal" | "provincial" | "district";
+  province?: string | null;
+  eligible_regions?: string[];
+  target_audience?: string[];
+  keywords?: string[];
+  funding_type?: "grant" | "scholarship" | "loan" | "subsidy" | "training" | "service" | "other";
+  amount_or_benefit?: string | null;
   benefits: string[];
   eligibility: string[];
   required_documents: string[];
   application_procedure: string | null;
+  application_method?: "online" | "in_person" | "institution" | "online_and_in_person" | "ongoing_registration" | "unknown";
+  application_steps?: string[];
   application_url: string | null;
+  information_url?: string | null;
+  official_contact?: Record<string, string> | null;
   publication_date: string | null;
   opening_date: string | null;
   deadline: string | null;
   status: OpportunityStatus;
+  closing_soon?: boolean;
+  deadline_passed?: boolean;
   verification_status: VerificationStatus;
   verified_at: string | null;
   last_verified_at: string | null;
+  source_review_pending?: boolean;
   location_ids: string[];
   region_names: string[];
   sources: OpportunitySource[];
@@ -60,14 +79,27 @@ export interface OpportunityPage {
 
 export interface OpportunityInput {
   category_id: string;
+  slug?: string | null;
   title: string;
   organization: string | null;
   description: string;
+  short_description?: string | null;
+  government_level?: "federal" | "provincial" | "district";
+  province?: string | null;
+  eligible_regions?: string[];
+  target_audience?: string[];
+  keywords?: string[];
+  funding_type?: Opportunity["funding_type"];
+  amount_or_benefit?: string | null;
   benefits: string[];
   eligibility: string[];
   required_documents: string[];
   application_procedure: string | null;
+  application_method?: Opportunity["application_method"];
+  application_steps?: string[];
   application_url: string | null;
+  information_url?: string | null;
+  official_contact?: Record<string, string> | null;
   publication_date: string | null;
   opening_date: string | null;
   deadline: string | null;
@@ -191,7 +223,12 @@ export function fetchOpportunities(filters: {
   query?: string;
   category?: string;
   region_id?: string;
-  status?: OpportunityStatus | "all";
+  status?: OpportunityStatus | "closing_soon" | "all";
+  government_level?: Opportunity["government_level"];
+  province?: string;
+  funding_type?: Opportunity["funding_type"];
+  audience?: string;
+  sort?: "deadline" | "recently_verified" | "title";
   limit?: number;
   offset?: number;
 } = {}) {
@@ -200,6 +237,11 @@ export function fetchOpportunities(filters: {
     category: filters.category,
     region_id: filters.region_id,
     status: filters.status ?? "active",
+    government_level: filters.government_level,
+    province: filters.province,
+    funding_type: filters.funding_type,
+    audience: filters.audience,
+    sort: filters.sort,
     limit: filters.limit ?? 20,
     offset: filters.offset ?? 0,
   })}`);

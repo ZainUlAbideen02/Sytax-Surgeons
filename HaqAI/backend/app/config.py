@@ -48,6 +48,19 @@ class Settings(BaseSettings):
     # Tavily research
     tavily_api_key: str = ""
 
+    # Local Piper TTS. Voice files are installed in the backend image and are not
+    # downloaded during user requests.
+    piper_enabled: bool = False
+    piper_executable_path: str = ""
+    piper_voice_dir: str = "./models/piper"
+    piper_cache_dir: str = "/tmp/dastak-piper-cache"
+    piper_urdu_voice: str = "ur_PK-fasih-medium"
+    piper_urdu_alternate_voice: str = "ur_PK-aegis_female-medium"
+    piper_english_voice: str = "en_US-lessac-medium"
+    piper_default_language: str = "ur"
+    piper_max_chars: int = 50000
+    piper_timeout_seconds: float = 180.0
+
     # Security, Rate Limits & AI Quotas
     rate_limit_requests_per_minute: int = 60
     ai_daily_request_limit: int = 30

@@ -5,6 +5,8 @@ Dastak is an independent, Pakistan-first citizen assistance platform. It helps p
 ## What the platform is for
 
 - **Ask Dastak:** Explain pasted announcements, SMS messages, and uploaded images or PDFs. OCR text can be reviewed and edited before analysis.
+- **Automatic research and audio:** Supported notices are researched through Tavily after backend domain classification. Source-backed application steps and local Piper speech controls appear with the result.
+- **Introduction onboarding:** First-time visitors see the supplied Dastak MP4, with captions, a skip option, and replay controls.
 - **Discover schemes:** Search opportunities by category and region, with source and verification information shown where available.
 - **Personal workspace:** Keep conversations, document analyses, profile preferences, and saved opportunities associated with the signed-in account.
 - **Verification workflow:** Give authorized administrators a place to review opportunity details and sources before publishing them.
@@ -18,6 +20,7 @@ Information may be incomplete or out of date. Dastak must identify unknowns and 
 - **Supabase** — Authentication, PostgreSQL, and private Storage. The frontend uses only the publishable key. The Supabase secret key is backend-only.
 - **AI and research providers** — OpenRouter is called from FastAPI for structured explanations. Tavily is called through the backend search-provider boundary; retrieved pages remain attributed to their source.
 - **Document processing** — PyMuPDF extracts PDF text; PaddleOCR is the primary image/scanned-page engine where available, with Tesseract as fallback.
+- **Speech** — Piper runs locally in the backend. Compose images download Fasih Urdu PK, Aegis Female Urdu PK, and Lessac English models at build time; model binaries are not stored in Git and are not downloaded per request.
 - **Redis** — Shared rate-limit and quota state when configured.
 - **infrastructure/** — Container build files. **docs/** — [architecture](docs/ARCHITECTURE.md) and [deployment](docs/DEPLOYMENT.md) notes.
 
@@ -57,6 +60,14 @@ pip install -r requirements.txt
 alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ~~~
+
+For a bare-host Piper setup, install the three configured models once after installing `backend/requirements.txt`:
+
+~~~powershell
+python -m piper_tts.download_voices --data-dir models/piper ur_PK-fasih-medium ur_PK-aegis_female-medium en_US-lessac-medium
+~~~
+
+Then set `PIPER_ENABLED=true` and keep `PIPER_VOICE_DIR=./models/piper`. Docker Compose builds already include the models and enable Piper by default.
 
 ### Frontend
 

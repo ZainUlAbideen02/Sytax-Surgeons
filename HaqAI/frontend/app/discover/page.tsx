@@ -22,6 +22,7 @@ import {
 
 const PAGE_SIZE = 12;
 type BrowseStatus = OpportunityStatus | "all";
+type BrowseFunding = "" | "grant" | "scholarship" | "loan" | "subsidy" | "training" | "service" | "other";
 
 function locationLabel(location: LocationRead, locations: LocationRead[]) {
   const byId = new Map(locations.map((item) => [item.id, item]));
@@ -46,6 +47,11 @@ export default function DiscoverPage() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [exploreRegion, setExploreRegion] = useState("");
+  const [governmentLevel, setGovernmentLevel] = useState("");
+  const [province, setProvince] = useState("");
+  const [audience, setAudience] = useState("");
+  const [fundingType, setFundingType] = useState<BrowseFunding>("");
+  const [sort, setSort] = useState<"deadline" | "recently_verified" | "title">("deadline");
   const [status, setStatus] = useState<BrowseStatus>("active");
   const [offset, setOffset] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -80,11 +86,16 @@ export default function DiscoverPage() {
     },
   });
   const listQuery = useQuery({
-    queryKey: ["opportunities", "public", query, category, exploreRegion, status, offset],
+    queryKey: ["opportunities", "public", query, category, exploreRegion, governmentLevel, province, audience, fundingType, sort, status, offset],
     queryFn: () => fetchOpportunities({
       query,
       category,
       region_id: exploreRegion || undefined,
+      government_level: (governmentLevel || undefined) as "federal" | "provincial" | "district" | undefined,
+      province: province || undefined,
+      audience: audience || undefined,
+      funding_type: fundingType || undefined,
+      sort,
       status,
       limit: PAGE_SIZE,
       offset,
@@ -126,6 +137,27 @@ export default function DiscoverPage() {
 
   const page = listQuery.data;
   const savedIds = new Set((savedQuery.data?.items ?? []).map((item) => item.id));
+  const recommendedItems = useMemo(() => {
+    const items = [...(page?.items ?? [])];
+    const preferredId = meQuery.data?.location_id;
+    if (!preferredId) return items;
+    const byId = new Map(locations.map((item) => [item.id, item]));
+    const relevant = (locationId: string) => {
+      let current = byId.get(preferredId);
+      let depth = 0;
+      while (current && depth < 8) {
+        if (current.id === locationId) return true;
+        current = current.parent_id ? byId.get(current.parent_id) : undefined;
+        depth += 1;
+      }
+      return false;
+    };
+    return items.sort((a, b) => {
+      const score = (item: (typeof items)[number]) =>
+        item.region_names.includes("Federal / Nationwide") || item.location_ids.some(relevant) ? 1 : 0;
+      return score(b) - score(a);
+    });
+  }, [page?.items, meQuery.data?.location_id, locations]);
 
   return (
     <main className="container space-y-8 py-10 md:py-14">
@@ -150,7 +182,7 @@ export default function DiscoverPage() {
         </form>
 
         <Card className="border-[#d9e8e5] shadow-sm">
-          <CardContent className="grid gap-4 p-4 md:grid-cols-2 lg:grid-cols-4 lg:p-5">
+          <CardContent className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4 lg:p-5">
             <div className="space-y-1.5">
               <label htmlFor="explore-region" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#52606d]"><MapPin className="h-3.5 w-3.5 text-[#0f766e]" />Explore Region</label>
               <select id="explore-region" className="h-10 w-full rounded-xl border border-[#b9d6d1] bg-white px-3 text-sm text-[#102a43]" value={exploreRegion} onChange={(event) => { setExploreRegion(event.target.value); setOffset(0); }}>
@@ -158,6 +190,34 @@ export default function DiscoverPage() {
                 {sortedLocations.map((loc) => <option key={loc.id} value={loc.id}>{locationLabel(loc, locations)}</option>)}
               </select>
               <p className="m-0 text-[11px] text-[#7b8794]">Filters the listings you browse.</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="government-level" className="text-xs font-semibold uppercase tracking-wide text-[#52606d]">Government level</label>
+              <select id="government-level" className="h-10 w-full rounded-xl border border-[#b9d6d1] bg-white px-3 text-sm text-[#102a43]" value={governmentLevel} onChange={(event) => changeFilter(setGovernmentLevel, event.target.value)}>
+                <option value="">Federal and provincial</option><option value="federal">Federal</option><option value="provincial">Provincial</option><option value="district">District</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="province-filter" className="text-xs font-semibold uppercase tracking-wide text-[#52606d]">Province / region</label>
+              <select id="province-filter" className="h-10 w-full rounded-xl border border-[#b9d6d1] bg-white px-3 text-sm text-[#102a43]" value={province} onChange={(event) => changeFilter(setProvince, event.target.value)}>
+                <option value="">All regions</option><option value="Punjab">Punjab</option><option value="Sindh">Sindh</option><option value="Khyber Pakhtunkhwa">Khyber Pakhtunkhwa</option><option value="Balochistan">Balochistan</option><option value="Islamabad Capital Territory">Islamabad Capital Territory</option><option value="Azad Jammu and Kashmir">Azad Jammu and Kashmir</option><option value="Gilgit-Baltistan">Gilgit-Baltistan</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="audience-filter" className="text-xs font-semibold uppercase tracking-wide text-[#52606d]">Applicant type</label>
+              <select id="audience-filter" className="h-10 w-full rounded-xl border border-[#b9d6d1] bg-white px-3 text-sm text-[#102a43]" value={audience} onChange={(event) => changeFilter(setAudience, event.target.value)}>
+                <option value="">All applicants</option><option value="students">Students</option><option value="youth">Youth</option><option value="entrepreneurs">Entrepreneurs</option><option value="women">Women</option><option value="children">Children</option><option value="BISP">BISP families</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="funding-type" className="text-xs font-semibold uppercase tracking-wide text-[#52606d]">Support type</label>
+              <select id="funding-type" className="h-10 w-full rounded-xl border border-[#b9d6d1] bg-white px-3 text-sm text-[#102a43]" value={fundingType} onChange={(event) => { setFundingType(event.target.value as BrowseFunding); setOffset(0); }}>
+                <option value="">All support</option><option value="scholarship">Scholarship</option><option value="loan">Loan</option><option value="grant">Grant / stipend</option><option value="subsidy">Subsidy</option><option value="training">Training</option><option value="service">Public service</option><option value="other">Other</option>
+              </select>
             </div>
 
             <div className="space-y-1.5">
@@ -187,16 +247,27 @@ export default function DiscoverPage() {
             <div className="space-y-1.5">
               <label htmlFor="status-filter" className="text-xs font-semibold uppercase tracking-wide text-[#52606d]">Application status</label>
               <select id="status-filter" className="h-10 w-full rounded-xl border border-[#b9d6d1] bg-white px-3 text-sm text-[#102a43]" value={status} onChange={(event) => { setStatus(event.target.value as BrowseStatus); setOffset(0); }}>
-                <option value="active">Active</option>
+                <option value="active">Open now</option>
+                <option value="closing_soon">Closing within 7 days</option>
+                <option value="ongoing">Ongoing registration</option>
+                <option value="upcoming">Upcoming</option>
+                <option value="paused">Temporarily paused</option>
                 <option value="closed">Closed</option>
                 <option value="expired">Expired</option>
-                <option value="unknown">Unconfirmed</option>
+                <option value="unknown">Status unconfirmed</option>
                 <option value="all">Any status</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="sort-opportunities" className="text-xs font-semibold uppercase tracking-wide text-[#52606d]">Sort results</label>
+              <select id="sort-opportunities" className="h-10 w-full rounded-xl border border-[#b9d6d1] bg-white px-3 text-sm text-[#102a43]" value={sort} onChange={(event) => { setSort(event.target.value as typeof sort); setOffset(0); }}>
+                <option value="deadline">Soonest deadline</option><option value="recently_verified">Recently verified</option><option value="title">Scheme name</option>
               </select>
             </div>
           </CardContent>
         </Card>
-        <p className="m-0 text-xs text-[#52606d]">My Location stores your preferred area. Explore Region independently filters opportunities, and federal opportunities appear wherever applicable.</p>
+        <p className="m-0 text-xs text-[#52606d]">My Location stores your preferred area and prioritises relevant listings. It never removes other schemes. Explore Region filters results, and federal opportunities remain visible for the selected province.</p>
       </section>
 
       {saveError && <Alert variant="destructive">{saveError}</Alert>}
@@ -222,12 +293,12 @@ export default function DiscoverPage() {
               <CardTitle>No verified opportunities match these filters</CardTitle>
               <CardDescription>Try another category or region. We only show listings with reviewed source information.</CardDescription>
             </CardHeader>
-            <CardContent className="flex justify-center pb-6"><Button type="button" variant="secondary" onClick={() => { setQuery(""); setSearchText(""); setCategory(""); setExploreRegion(""); setStatus("active"); setOffset(0); }}>Clear filters</Button></CardContent>
+            <CardContent className="flex justify-center pb-6"><Button type="button" variant="secondary" onClick={() => { setQuery(""); setSearchText(""); setCategory(""); setExploreRegion(""); setGovernmentLevel(""); setProvince(""); setAudience(""); setFundingType(""); setSort("deadline"); setStatus("active"); setOffset(0); }}>Clear filters</Button></CardContent>
           </Card>
         ) : (
           <>
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {page?.items.map((opportunity) => (
+              {recommendedItems.map((opportunity) => (
                 <OpportunityCard
                   key={opportunity.id}
                   opportunity={opportunity}

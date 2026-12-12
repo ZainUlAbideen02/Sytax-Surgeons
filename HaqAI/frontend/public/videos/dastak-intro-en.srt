@@ -1,0 +1,66 @@
+﻿1
+00:00:00,100 --> 00:00:06,124
+Government information arrives in messages,
+notices, and different websites.
+
+2
+00:00:06,664 --> 00:00:10,566
+Knowing what applies to you—and what to do
+next—can be difficult.
+
+3
+00:00:11,106 --> 00:00:17,181
+Meet Dastak, an independent guide to public
+information and opportunities in Pakistan.
+
+4
+00:00:17,721 --> 00:00:24,430
+Upload a notice. This run uses Tesseract
+fallback and shows extracted text for review.
+
+5
+00:00:24,970 --> 00:00:31,178
+Then it explains what the message says, who it
+mentions, and which details remain unknown.
+
+6
+00:00:31,718 --> 00:00:36,433
+This sample is fictional. It is not a real
+government programme.
+
+7
+00:00:36,973 --> 00:00:41,802
+For a separate question, search can surface
+public sources to check.
+
+8
+00:00:42,342 --> 00:00:49,202
+These results are candidates, not verified
+advice. Open the source before you rely on it.
+
+9
+00:00:49,742 --> 00:00:57,829
+Discover brings searchable opportunities
+together. Filter by region, audience, support
+type, or status.
+
+10
+00:00:58,369 --> 00:01:06,177
+Open a listing to review eligibility, benefits,
+documents, published deadlines, and application
+steps.
+
+11
+00:01:06,717 --> 00:01:12,048
+Use the official link to confirm current
+requirements with the responsible department.
+
+12
+00:01:12,588 --> 00:01:16,650
+Save a useful opportunity and find it again in
+your dashboard.
+
+13
+00:01:17,190 --> 00:01:23,812
+Less confusion. More clarity. Explore Dastak for
+a better-informed next step.

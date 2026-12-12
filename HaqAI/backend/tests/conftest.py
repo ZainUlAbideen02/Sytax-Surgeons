@@ -102,6 +102,7 @@ def test_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Settings:
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-key")
     monkeypatch.setenv("OPENROUTER_MODEL", "openai/gpt-4o-mini")
     monkeypatch.setenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("TAVILY_API_KEY", "")
     monkeypatch.setenv("REDIS_URL", "")
     get_settings.cache_clear()
     cfg = get_settings()

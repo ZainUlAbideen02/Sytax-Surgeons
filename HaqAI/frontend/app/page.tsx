@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   BookOpenText,
   Check,
+  CirclePlay,
   Compass,
   FileText,
   Globe2,
@@ -16,6 +17,7 @@ import {
   Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { WatchIntroductionButton } from "@/components/introduction-video";
 
 const steps = [
   {
@@ -102,6 +104,10 @@ export default function Home() {
                   Discover opportunities <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
                 </Link>
               </Button>
+              <WatchIntroductionButton className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-[#b9d6d1] bg-white px-6 text-sm font-semibold text-[#0f766e] shadow-sm transition-colors hover:bg-[#eef7f4]">
+                <CirclePlay aria-hidden="true" className="h-4 w-4" />
+                Watch Introduction
+              </WatchIntroductionButton>
             </div>
 
             <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#52606d] sm:text-sm">

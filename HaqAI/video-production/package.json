@@ -1,0 +1,11 @@
+{
+  "name": "dastak-video-production",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "record": "node record-ui.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0-alpha-2026-12-10"
+  }
+}

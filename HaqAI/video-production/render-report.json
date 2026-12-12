@@ -1,0 +1,14 @@
+{
+  "mp4": "C:\\Users\\TAHA\\Documents\\syntax-surgeons\\HaqAI\\frontend\\public\\videos\\dastak-intro.mp4",
+  "poster": "C:\\Users\\TAHA\\Documents\\syntax-surgeons\\HaqAI\\frontend\\public\\videos\\dastak-intro-poster.jpg",
+  "subtitles": "C:\\Users\\TAHA\\Documents\\syntax-surgeons\\HaqAI\\frontend\\public\\videos\\dastak-intro-en.srt",
+  "voiceover": "C:\\Users\\TAHA\\Documents\\syntax-surgeons\\HaqAI\\frontend\\public\\videos\\dastak-intro-voiceover.wav",
+  "duration_seconds": 83.93,
+  "resolution": "1920x1080",
+  "fps": 30,
+  "video_codec": "H.264",
+  "audio_codec": "AAC",
+  "subtitle_track": "mov_text English",
+  "voice": "Microsoft Mark local English TTS",
+  "music": "Locally synthesized soft ambient pad"
+}

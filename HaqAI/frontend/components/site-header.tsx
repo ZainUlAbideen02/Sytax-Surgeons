@@ -6,6 +6,7 @@ import { LogOut, Menu, X } from "lucide-react";
 import { useState } from "react";
 import { useSupabaseAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
+import { WatchIntroductionButton } from "@/components/introduction-video";
 import { supabase } from "@/lib/supabase";
 
 export function SiteHeader() {
@@ -41,11 +42,12 @@ export function SiteHeader() {
           <span className="text-base tracking-[0.1em] text-[#102a43]">DASTAK</span>
         </Link>
 
-        <nav aria-label="Main navigation" className="hidden items-center gap-6 text-sm font-medium text-[#102a43] md:flex">
+        <nav aria-label="Main navigation" className="hidden items-center gap-5 text-sm font-medium text-[#102a43] lg:flex">
           <Link href="/ask-dastak" className="transition-colors hover:text-[#0f766e]">Ask Dastak</Link>
           <Link href="/discover" className="transition-colors hover:text-[#0f766e]">Discover schemes</Link>
           <Link href="/dashboard" className="transition-colors hover:text-[#0f766e]">Dashboard</Link>
           <Link href="/help" className="transition-colors hover:text-[#0f766e]">Help</Link>
+          <WatchIntroductionButton className="font-semibold transition-colors hover:text-[#0f766e]" />
           {isLoaded && (isSignedIn ? (
             <div className="flex items-center gap-3">
               {name && <span className="max-w-36 truncate text-xs text-[#52606d]" title={name}>{name}</span>}
@@ -64,7 +66,7 @@ export function SiteHeader() {
 
         <button
           type="button"
-          className="inline-flex items-center justify-center rounded-lg p-2 text-[#102a43] md:hidden"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-[#102a43] lg:hidden"
           aria-label={menuOpen ? "Close navigation" : "Open navigation"}
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((prev) => !prev)}
@@ -74,12 +76,13 @@ export function SiteHeader() {
       </div>
 
       {menuOpen && (
-        <div className="border-t border-[#d9e8e5] bg-[#f8f6f1] px-4 py-4 md:hidden">
+        <div className="border-t border-[#d9e8e5] bg-[#f8f6f1] px-4 py-4 lg:hidden">
           <nav aria-label="Mobile navigation" className="flex flex-col gap-3 text-sm font-medium">
             <Link href="/ask-dastak" onClick={() => setMenuOpen(false)}>Ask Dastak</Link>
             <Link href="/discover" onClick={() => setMenuOpen(false)}>Discover schemes</Link>
             <Link href="/dashboard" onClick={() => setMenuOpen(false)}>Dashboard</Link>
             <Link href="/help" onClick={() => setMenuOpen(false)}>Help and contact</Link>
+            <WatchIntroductionButton onClick={() => setMenuOpen(false)} className="min-h-11 self-start text-left font-semibold text-[#0f766e]" />
             {isLoaded && (isSignedIn ? (
               <div className="flex flex-col items-start gap-2 border-t border-[#d9e8e5] pt-3">
                 {name && <span className="max-w-full truncate text-xs text-[#52606d]">{name}</span>}

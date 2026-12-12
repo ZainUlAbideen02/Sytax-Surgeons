@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { SourceSearchPanel } from "@/components/ask-dastak/source-search-panel";
+import { PiperSpeakerButton } from "@/components/ask-dastak/piper-speaker-button";
 import {
   type AssistantChatResponse,
   type ChatMessageRead,
@@ -76,7 +77,6 @@ export function AskDastakWorkspace() {
 
   const [language, setLanguage] = useState<LanguageCode>("ur");
   const [inputMode, setInputMode] = useState<"text" | "sms">("text");
-  const [includeOnlineResearch, setIncludeOnlineResearch] = useState(false);
   const [questionText, setQuestionText] = useState("");
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessageRead[]>([]);
@@ -302,7 +302,6 @@ export function AskDastakWorkspace() {
         pasted_text: inputMode === "sms" ? trimmedInput || null : null,
         input_source: inputSource,
         preferred_language: language,
-        include_online_research: includeOnlineResearch,
       });
 
       setStage("generating_explanation");
@@ -384,9 +383,10 @@ export function AskDastakWorkspace() {
         <div className="text-xs leading-relaxed text-[#334e68]">
           <strong>Privacy & AI notice:</strong> Uploaded documents are stored in a private bucket
           accessible only to your account. Before sending text to our external AI provider
-          (OpenRouter) for explanation, Dastak automatically masks CNIC numbers, mobile numbers,
-          emails, and bank account numbers. Citizen uploads are not used to train AI models. Phase
-          2 explains your provided text only and does not check live government portals.
+          (OpenRouter) for explanation, Dastak masks CNIC numbers, mobile numbers, emails, and bank
+          account numbers. Relevant public-service notices are automatically searched for public
+          source information. Search results are candidates; confirm important details with the
+          responsible department.
         </div>
       </Alert>
 
@@ -652,6 +652,16 @@ export function AskDastakWorkspace() {
                       placeholder="Extracted document text will appear here. You can fix any OCR mistakes before sending to AI..."
                       className="min-h-[210px] font-mono text-xs leading-relaxed"
                     />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#52606d]">
+                        Extracted Text — {(extraction?.detected_language || uploadedDoc.detected_language || "unknown").toUpperCase()}
+                      </span>
+                      <PiperSpeakerButton
+                        text={editableText}
+                        language={extraction?.detected_language === "ur" || extraction?.detected_language === "ps" || extraction?.detected_language === "en" || extraction?.detected_language === "mixed" ? extraction.detected_language : "auto"}
+                        label="Read extracted text"
+                      />
+                    </div>
                     {saveExtractionMutation.isSuccess && (
                       <p className="flex items-center gap-1 text-xs text-emerald-700">
                         <CheckCircle2 className="h-3.5 w-3.5" /> Edited text saved.
@@ -753,24 +763,8 @@ export function AskDastakWorkspace() {
               className="min-h-[120px]"
             />
 
-            <div className="mt-3 rounded-xl border border-[#d9e8e5] bg-[#f8f6f1] p-3">
-              <label className="flex cursor-pointer items-start gap-2.5 text-sm font-semibold text-[#102a43]">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 h-4 w-4 accent-[#0f766e]"
-                  checked={includeOnlineResearch}
-                  onChange={(event) => setIncludeOnlineResearch(event.target.checked)}
-                />
-                Search public government and education websites using my question
-              </label>
-              <p className="mb-0 ml-6 mt-1 text-xs leading-relaxed text-[#52606d]">
-                Optional. Only a separate typed question is sent to Tavily after detected IDs and contact details are masked. Uploaded files, pasted SMS text, and conversation history are not sent in this search. Results are source candidates, not official verification.
-              </p>
-              {includeOnlineResearch && inputMode === "sms" && (
-                <p className="mb-0 ml-6 mt-1 text-xs text-amber-800">
-                  Switch to “Ask a question” and enter a separate question to search; the pasted SMS itself will not be sent.
-                </p>
-              )}
+            <div className="mt-3 rounded-xl border border-[#d9e8e5] bg-[#f8f6f1] p-3 text-xs leading-relaxed text-[#52606d]">
+              Relevant scholarship, assistance, recruitment, training, and public-service notices are researched automatically after basic domain checks. Personal identifiers and submitted URLs are excluded from search queries. Retrieved pages are candidates; Dastak only presents programme-specific application guidance when inspected source content supports it.
             </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">

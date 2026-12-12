@@ -39,6 +39,17 @@ interface SourceDraft {
 
 interface OpportunityDraft {
   category_id: string;
+  government_level: "federal" | "provincial" | "district";
+  province: string;
+  funding_type: NonNullable<Opportunity["funding_type"]>;
+  amount_or_benefit: string;
+  short_description: string;
+  eligible_regions: string;
+  target_audience: string;
+  keywords: string;
+  application_method: NonNullable<Opportunity["application_method"]>;
+  application_steps: string;
+  information_url: string;
   title: string;
   organization: string;
   description: string;
@@ -57,6 +68,17 @@ interface OpportunityDraft {
 
 const blankDraft = (): OpportunityDraft => ({
   category_id: "",
+  government_level: "federal",
+  province: "",
+  funding_type: "other",
+  amount_or_benefit: "",
+  short_description: "",
+  eligible_regions: "",
+  target_audience: "",
+  keywords: "",
+  application_method: "unknown",
+  application_steps: "",
+  information_url: "",
   title: "",
   organization: "",
   description: "",
@@ -76,6 +98,17 @@ const blankDraft = (): OpportunityDraft => ({
 function toDraft(item: Opportunity): OpportunityDraft {
   return {
     category_id: item.category.id,
+    government_level: item.government_level ?? "federal",
+    province: item.province ?? "",
+    funding_type: item.funding_type ?? "other",
+    amount_or_benefit: item.amount_or_benefit ?? "",
+    short_description: item.short_description ?? "",
+    eligible_regions: (item.eligible_regions ?? []).join("\n"),
+    target_audience: (item.target_audience ?? []).join("\n"),
+    keywords: (item.keywords ?? []).join("\n"),
+    application_method: item.application_method ?? "unknown",
+    application_steps: (item.application_steps ?? []).join("\n"),
+    information_url: item.information_url ?? "",
     title: item.title,
     organization: item.organization ?? "",
     description: item.description,
@@ -104,6 +137,17 @@ function toPayload(draft: OpportunityDraft): OpportunityInput {
   const lines = (value: string) => value.split("\n").map((part) => part.trim()).filter(Boolean);
   return {
     category_id: draft.category_id,
+    government_level: draft.government_level,
+    province: draft.province.trim() || null,
+    funding_type: draft.funding_type,
+    amount_or_benefit: draft.amount_or_benefit.trim() || null,
+    short_description: draft.short_description.trim() || null,
+    eligible_regions: lines(draft.eligible_regions),
+    target_audience: lines(draft.target_audience),
+    keywords: lines(draft.keywords),
+    application_method: draft.application_method,
+    application_steps: lines(draft.application_steps),
+    information_url: draft.information_url.trim() || null,
     title: draft.title.trim(),
     organization: draft.organization.trim() || null,
     description: draft.description.trim(),
@@ -377,7 +421,7 @@ export default function AdminOpportunitiesPage() {
                 <div className="max-h-[560px] space-y-2 overflow-y-auto pr-1">
                   {opportunitiesQuery.data?.items.map((item) => (
                     <button key={item.id} type="button" onClick={() => selectOpportunity(item)} className={`w-full rounded-xl border p-3 text-left transition-colors ${selectedId === item.id ? "border-[#0f766e] bg-[#e7f5f3]" : "border-[#d9e8e5] bg-white hover:bg-[#f8f6f1]"}`}>
-                      <div className="mb-1 flex flex-wrap items-center gap-1.5"><Badge variant={item.verification_status === "verified" ? "success" : item.verification_status === "rejected" ? "destructive" : "warning"}>{item.verification_status.replace("_", " ")}</Badge><span className="text-[11px] text-[#7b8794]">{item.category.name}</span></div>
+                      <div className="mb-1 flex flex-wrap items-center gap-1.5"><Badge variant={item.verification_status === "verified" ? "success" : item.verification_status === "rejected" ? "destructive" : "warning"}>{item.verification_status.replace("_", " ")}</Badge>{item.source_review_pending && <Badge variant="destructive">Source changed · review</Badge>}<span className="text-[11px] text-[#7b8794]">{item.category.name}</span></div>
                       <span className="block text-sm font-semibold leading-snug text-[#102a43]">{item.title}</span>
                       <span className="mt-1 block text-xs text-[#52606d]">Updated {new Intl.DateTimeFormat("en-PK", { dateStyle: "medium" }).format(new Date(item.updated_at))}</span>
                     </button>
@@ -438,13 +482,25 @@ export default function AdminOpportunitiesPage() {
                   {selected?.verification_status === "verified" && mode === "edit" && <Alert variant="warning">Editing this verified listing will move it to “needs review” until it is verified again.</Alert>}
                   <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-1.5"><label htmlFor="op-category" className="text-sm font-semibold">Category</label><select id="op-category" required className="h-10 w-full rounded-xl border border-[#b9d6d1] bg-white px-3 text-sm" value={draft.category_id} onChange={(event) => updateDraft("category_id", event.target.value)}><option value="">Choose category</option>{activeCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>{categoriesQuery.isError && <p role="alert" className="text-xs text-red-700">{(categoriesQuery.error as Error).message}</p>}</div>
-                    <div className="space-y-1.5"><label htmlFor="op-status" className="text-sm font-semibold">Application status</label><select id="op-status" className="h-10 w-full rounded-xl border border-[#b9d6d1] bg-white px-3 text-sm" value={draft.status} onChange={(event) => updateDraft("status", event.target.value as OpportunityStatus)}><option value="unknown">Unknown / not confirmed</option><option value="active">Active (source confirmed)</option><option value="closed">Closed</option><option value="expired">Expired</option></select></div>
+                    <div className="space-y-1.5"><label htmlFor="op-status" className="text-sm font-semibold">Application status</label><select id="op-status" className="h-10 w-full rounded-xl border border-[#b9d6d1] bg-white px-3 text-sm" value={draft.status} onChange={(event) => updateDraft("status", event.target.value as OpportunityStatus)}><option value="unknown">Unknown / not confirmed</option><option value="active">Open (source confirms)</option><option value="ongoing">Ongoing registration</option><option value="upcoming">Upcoming</option><option value="paused">Temporarily paused</option><option value="closed">Closed</option><option value="expired">Expired</option></select></div>
                   </div>
                   <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-1.5"><label htmlFor="op-title" className="text-sm font-semibold">Title</label><Input id="op-title" required minLength={2} maxLength={250} value={draft.title} onChange={(event) => updateDraft("title", event.target.value)} /></div>
                     <div className="space-y-1.5"><label htmlFor="op-organization" className="text-sm font-semibold">Organization / provider</label><Input id="op-organization" maxLength={250} value={draft.organization} onChange={(event) => updateDraft("organization", event.target.value)} placeholder="Department or organization, if confirmed" /></div>
                   </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-1.5"><label htmlFor="op-level" className="text-sm font-semibold">Government level</label><select id="op-level" className="h-10 w-full rounded-xl border border-[#b9d6d1] bg-white px-3 text-sm" value={draft.government_level} onChange={(event) => updateDraft("government_level", event.target.value as OpportunityDraft["government_level"])}><option value="federal">Federal</option><option value="provincial">Provincial</option><option value="district">District</option></select></div>
+                    <div className="space-y-1.5"><label htmlFor="op-province" className="text-sm font-semibold">Province / territory (if applicable)</label><Input id="op-province" maxLength={80} value={draft.province} onChange={(event) => updateDraft("province", event.target.value)} placeholder="e.g. Sindh" /></div>
+                    <div className="space-y-1.5"><label htmlFor="op-funding-type" className="text-sm font-semibold">Support type</label><select id="op-funding-type" className="h-10 w-full rounded-xl border border-[#b9d6d1] bg-white px-3 text-sm" value={draft.funding_type} onChange={(event) => updateDraft("funding_type", event.target.value as OpportunityDraft["funding_type"])}><option value="other">Other</option><option value="grant">Grant / stipend</option><option value="scholarship">Scholarship</option><option value="loan">Loan</option><option value="subsidy">Subsidy</option><option value="training">Training</option><option value="service">Service</option></select></div>
+                    <div className="space-y-1.5"><label htmlFor="op-amount" className="text-sm font-semibold">Amount or benefit label</label><Input id="op-amount" maxLength={2000} value={draft.amount_or_benefit} onChange={(event) => updateDraft("amount_or_benefit", event.target.value)} placeholder="Use only source-confirmed amounts/benefits" /></div>
+                  </div>
+                  <div className="space-y-1.5"><label htmlFor="op-short-description" className="text-sm font-semibold">Short description</label><Input id="op-short-description" maxLength={600} value={draft.short_description} onChange={(event) => updateDraft("short_description", event.target.value)} /></div>
                   <div className="space-y-1.5"><label htmlFor="op-description" className="text-sm font-semibold">Description</label><Textarea id="op-description" required maxLength={20000} value={draft.description} onChange={(event) => updateDraft("description", event.target.value)} className="min-h-28" /></div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-1.5"><label htmlFor="op-regions" className="text-sm font-semibold">Eligible regions <span className="font-normal text-[#7b8794]">(one per line)</span></label><Textarea id="op-regions" value={draft.eligible_regions} onChange={(event) => updateDraft("eligible_regions", event.target.value)} /></div>
+                    <div className="space-y-1.5"><label htmlFor="op-audience" className="text-sm font-semibold">Applicant types <span className="font-normal text-[#7b8794]">(one per line)</span></label><Textarea id="op-audience" value={draft.target_audience} onChange={(event) => updateDraft("target_audience", event.target.value)} /></div>
+                    <div className="space-y-1.5 md:col-span-2"><label htmlFor="op-keywords" className="text-sm font-semibold">Search keywords <span className="font-normal text-[#7b8794]">(one per line)</span></label><Textarea id="op-keywords" value={draft.keywords} onChange={(event) => updateDraft("keywords", event.target.value)} /></div>
+                  </div>
                   <div className="grid gap-4 md:grid-cols-3">
                     <div className="space-y-1.5"><label htmlFor="op-benefits" className="text-sm font-semibold">Benefits <span className="font-normal text-[#7b8794]">(one per line)</span></label><Textarea id="op-benefits" value={draft.benefits} onChange={(event) => updateDraft("benefits", event.target.value)} /></div>
                     <div className="space-y-1.5"><label htmlFor="op-eligibility" className="text-sm font-semibold">Eligibility <span className="font-normal text-[#7b8794]">(one per line)</span></label><Textarea id="op-eligibility" value={draft.eligibility} onChange={(event) => updateDraft("eligibility", event.target.value)} /></div>
@@ -453,6 +509,11 @@ export default function AdminOpportunitiesPage() {
                   <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-4">
                       <div className="space-y-1.5"><label htmlFor="op-procedure" className="text-sm font-semibold">Application procedure</label><Textarea id="op-procedure" value={draft.application_procedure} onChange={(event) => updateDraft("application_procedure", event.target.value)} /></div>
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <div className="space-y-1.5"><label htmlFor="op-method" className="text-sm font-semibold">Application method</label><select id="op-method" className="h-10 w-full rounded-xl border border-[#b9d6d1] bg-white px-3 text-sm" value={draft.application_method} onChange={(event) => updateDraft("application_method", event.target.value as OpportunityDraft["application_method"])}><option value="unknown">Unknown</option><option value="online">Online</option><option value="in_person">In person</option><option value="institution">Through institution</option><option value="online_and_in_person">Online and in person</option><option value="ongoing_registration">Ongoing registration</option></select></div>
+                        <div className="space-y-1.5"><label htmlFor="op-information-url" className="text-sm font-semibold">Official information URL</label><Input id="op-information-url" type="url" value={draft.information_url} onChange={(event) => updateDraft("information_url", event.target.value)} placeholder="https://official.gov.pk/programme" /></div>
+                        <div className="space-y-1.5 md:col-span-2"><label htmlFor="op-steps" className="text-sm font-semibold">Application steps <span className="font-normal text-[#7b8794]">(one confirmed step per line)</span></label><Textarea id="op-steps" value={draft.application_steps} onChange={(event) => updateDraft("application_steps", event.target.value)} /></div>
+                      </div>
                       <div className="space-y-1.5"><label htmlFor="op-application-url" className="text-sm font-semibold">Application URL <span className="font-normal text-[#7b8794]">(HTTPS only)</span></label><Input id="op-application-url" type="url" pattern="https://.*" title="Use an HTTPS application URL." value={draft.application_url} onChange={(event) => updateDraft("application_url", event.target.value)} placeholder="https://department.gov.pk/apply" /></div>
                     </div>
                     <div className="space-y-4">
