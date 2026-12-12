@@ -237,7 +237,7 @@ def build_deck():
     # 2. Problem landscape
     s = add_slide(prs, 2, "Scattered information makes public help hard to access.",
                   "A useful programme can be difficult to find, interpret, and verify.")
-    sources = [("SMS", "Short alerts"), ("PDF", "Long notices"), ("WEB", "Many portals"), ("SOCIAL", "Shared posts")]
+    sources = [("SMS", "Short alerts"), ("PDF", "Long notices"), ("WEB", "Many portals"), ("SOC", "Shared posts")]
     for i, (name, caption) in enumerate(sources):
         x = 95 + i * 350
         rect(s, x, 270, 300, 160, "white", line="line")
@@ -299,14 +299,14 @@ def build_deck():
     add_text(s, "Official-source evidence and uncertainty stay visible; a search result alone is never a guarantee.", 416, 758, 1240, 46, 26, "muted")
 
     # 5. Feature truth table with real screenshot
-    s = add_slide(prs, 5, "A working product surface, with clear configuration boundaries.",
+    s = add_slide(prs, 5, "A working product with clear boundaries.",
                   "Repository snapshot: implemented code, captured local demo, and future plans are labeled separately.")
-    cols = [(95, "IN THE REPOSITORY", "green"), (690, "CONFIGURATION-DEPENDENT", "gold"), (1285, "FUTURE ENHANCEMENTS", "muted")]
+    cols = [(95, "IMPLEMENTED", "green"), (690, "PARTIAL / CONFIG REQUIRED", "gold"), (1285, "FUTURE ENHANCEMENT", "muted")]
     for x, title, c in cols:
         rect(s, x, 235, 540, 45, "mint" if c == "green" else ("gold_bg" if c == "gold" else "blue"))
         add_text(s, title, x + 18, 244, 505, 28, 22, c, bold=True)
-    left = ["Text and SMS explanation", "Image / PDF upload and editable OCR", "Structured AI answer with unknowns", "Public source research and candidate labels", "Discover filters, saved items, dashboard", "Admin review and verification workflow"]
-    mid = ["OpenRouter, Tavily, and Supabase credentials", "Private Supabase Storage and PostgreSQL", "Urdu / English / Pashto response choices", "Piper TTS code exists; disabled by default", "Captured run shows Tesseract fallback OCR"]
+    left = ["Text and SMS explanation", "Image / PDF upload and editable OCR", "Structured AI answer with unknowns", "Public source research and candidate labels", "Urdu / English / Pashto response choices", "Discover, saved items, dashboard, admin review", "Captured OCR run; Tesseract fallback"]
+    mid = ["OpenRouter, Tavily, and Supabase credentials", "Private Supabase Storage and PostgreSQL", "Piper TTS code exists; disabled by default"]
     right = ["Mobile application", "Deadline notifications", "More regional languages", "Background document jobs and caching", "More official source coverage"]
     for i, t in enumerate(left): dot_bullet(s, t, 105, 310 + i * 72, 520, fs=25, h=58)
     for i, t in enumerate(mid): dot_bullet(s, t, 700, 310 + i * 82, 520, fs=25, dot_color="gold", h=72)
@@ -414,7 +414,7 @@ def build_deck():
     add_text(s, "No measured speed or time-saving claim. Discover filters are shown on slide 5; check current programme details at the official source.", 96, 980, 1720, 32, 22, "muted2", italic=True)
 
     # 11. Scale and limitations
-    s = add_slide(prs, 11, "Scale depends on source coverage and stronger operations.",
+    s = add_slide(prs, 11, "Scale needs broader coverage and reliable operations.",
                   "Grow from a dated location baseline toward fresher, broader public information.", criterion="Judging criterion 6 · Potential to Scale")
     rect(s, 95, 255, 555, 350, "white", line="line")
     pill(s, "BASELINE IN REPOSITORY", 120, 280, 350, fs=21)
@@ -509,11 +509,13 @@ class PDFPainter:
         raw = escape(str(value)).replace("&lt;br/&gt;", "<br/>").replace("\n", "<br/>")
         p = Paragraph(raw, style)
         aw, ah = p.wrap(w/2, h/2)
-        yy = (H-y-h)/2
+        box_bottom = (H-y-h)/2
         if valign == "middle":
-            yy += max(0, (h/2-ah)/2)
+            yy = box_bottom + max(0, (h/2-ah)/2)
         elif valign == "bottom":
-            yy += max(0, (h/2-ah))
+            yy = box_bottom
+        else:
+            yy = (H-y)/2 - ah
         p.drawOn(self.c, x/2, yy)
 
     def image(self, path, x, y, w, h, crop=None):
@@ -534,8 +536,8 @@ class PDFPainter:
         c.restoreState()
 
     def pill(self, text, x, y, w, fill="mint", fg="green", fs=23):
-        self.rect(x,y,w,44,fill,radius=22)
-        self.text(text,x+16,y+3,w-32,36,fs,fg,bold=True,valign="middle")
+        self.rect(x,y,w,22,fill,radius=22)
+        self.text(text,x+8,y+1,w-16,18,fs,fg,bold=True,valign="middle")
 
     def footer(self, num, dark=False):
         old_scale = self.scale
@@ -570,13 +572,13 @@ def render_pdf_slide(p: PDFPainter, num: int):
         2:"Scattered information makes public help hard to access.",
         3:"Notices arrive; a clear next step may not.",
         4:"Dastak turns a notice into a source-aware next step.",
-        5:"A working product surface, with clear configuration boundaries.",
+        5:"A working product with clear boundaries.",
         6:"A server-side pipeline separates data and evidence.",
         7:"The differentiation is the combined journey.",
         8:"Different needs. One path to clearer guidance.",
         9:"Clear inputs and answers make Dastak easier to use.",
         10:"A guided interface keeps evidence easy to review.",
-        11:"Scale depends on source coverage and stronger operations.",
+        11:"Scale needs broader coverage and reliable operations.",
     }
     c = p.c
     if num == 1:
@@ -604,7 +606,7 @@ def render_pdf_slide(p: PDFPainter, num: int):
     p.text({2:"A useful programme can be difficult to find, interpret, and verify.",3:"The friction is in the journey from announcement to confident action.",4:"One guided workflow separates what the message says from what research can support.",5:"Repository snapshot: implemented code, captured local demo, and future plans are labeled separately.",6:"Auth, OCR, research, and response checks run through the backend.",7:"Document understanding, opportunity discovery, and source-aware next steps.",8:"Target users span education, household support, agriculture, work, and enterprise.",9:"Language choice, editable OCR text, and visible unknowns support more people.",10:"Input, explanation, research labels, and follow-up all have a visible place.",11:"Grow from a dated location baseline toward fresher, broader public information."}.get(num,""),49,y+57.5,830,22,30,"muted")
     # Use compact, readable visual summaries in the PDF companion. PPTX remains the master editable file.
     if num == 2:
-        for i,(a,b) in enumerate([("SMS","Short alerts"),("PDF","Long notices"),("WEB","Many portals"),("SOCIAL","Shared posts")]):
+        for i,(a,b) in enumerate([("SMS","Short alerts"),("PDF","Long notices"),("WEB","Many portals"),("SOC","Shared posts")]):
             x=47+i*174
             p.rect(x,145,150,80,"white","line")
             p.oval(x+12,160,32,32,"mint"); p.text(a,x+16,166,26,19,22,"green",bold=True,align="center")
@@ -641,7 +643,7 @@ def render_pdf_slide(p: PDFPainter, num: int):
         p.text("Dastak explains and guides; it does not decide eligibility, approve benefits, or submit an application.",230,347,650,40,27,"dark",bold=True)
         p.text("Official-source evidence and uncertainty stay visible; a search result is not a guarantee.",230,390,650,28,23,"muted")
     elif num == 5:
-        groups=[("IN THE REPOSITORY",["Text / SMS explanation","Image and PDF OCR","Structured AI + unknowns","Source candidate search","Discover, saved items, admin review"],"green"),("CONFIGURATION-DEPENDENT",["OpenRouter / Tavily / Supabase","Piper code present; disabled by default","Demo used Tesseract fallback"],"gold"),("FUTURE",["Mobile app","More languages","Deadline reminders","Background OCR and caching"],"muted")]
+        groups=[("IMPLEMENTED",["Text / SMS explanation","Image / PDF and editable OCR","Structured AI + unknowns","Source candidates and language choices","Discover, saved items, admin review","Captured demo: Tesseract fallback"],"green"),("PARTIAL / CONFIG REQUIRED",["OpenRouter / Tavily / Supabase","Private Storage and PostgreSQL","Piper code present; off by default"],"gold"),("FUTURE ENHANCEMENT",["Mobile app","More languages","Deadline reminders","Background OCR and caching"],"muted")]
         for i,(title,items,col) in enumerate(groups):
             x=47+i*292
             p.rect(x,151,270,35,"mint" if col=="green" else "gold_bg" if col=="gold" else "blue")
@@ -649,8 +651,7 @@ def render_pdf_slide(p: PDFPainter, num: int):
             for j,item in enumerate(items):
                 p.oval(x+9,207+j*42,8,8,"green" if col=="green" else "gold" if col=="gold" else "muted2")
                 p.text(item,x+24,199+j*42,236,34,22,"ink")
-        p.image(ASSETS/"discover_list.png",642,351,270,152)
-        p.text("DISCOVER FILTERS · LOCAL CAPTURE",648,503,260,24,18,"green",bold=True)
+        p.image(ASSETS/"discover_list.png",642,360,270,135)
         p.text("Event-period contributions are not identified; confirm with the team.",48,460,560,32,20,"muted2",italic=True)
     elif num == 6:
         for i,(a,b) in enumerate([("CITIZEN UI","Next.js · TypeScript"),("FASTAPI","Auth · validation"),("DOCUMENT","PyMuPDF · PaddleOCR / Tesseract"),("EVIDENCE","OpenRouter · Tavily"),("GUIDANCE","Facts · sources · unknowns")]):
@@ -676,8 +677,8 @@ def render_pdf_slide(p: PDFPainter, num: int):
     elif num == 8:
         for i,(a,b) in enumerate([("Students","Scholarships"),("Households","Aid and health"),("Farmers","Agriculture"),("Job seekers","Recruitment"),("Small business","Public programmes"),("Citizens","Notices and services")]):
             col,row=i%3,i//3; x=48+col*292; y=156+row*130
-            p.rect(x,y,270,108,"white","line");p.oval(x+14,y+20,34,34,"mint")
-            p.text(a,x+60,y+18,190,25,23,"green",bold=True);p.text(b,x+60,y+51,190,35,23,"dark",bold=True)
+            p.rect(x,y,270,108,"white","line")
+            p.text(a,x+20,y+18,220,25,23,"green",bold=True);p.text(b,x+20,y+51,220,35,23,"dark",bold=True)
         p.text("Expected value: less manual searching, clearer requirements, a more informed next step.",85,436,790,30,24,"muted",align="center")
         p.text("Impact, adoption, and customer validation are not measured in this repository.",86,465,790,25,20,"muted2",italic=True,align="center")
     elif num == 9:
